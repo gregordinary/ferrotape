@@ -24,6 +24,10 @@
 //!   the members Strict lists are the first Compatible lists, and where
 //!   Strict reads the whole archive, Compatible reads the same. Likewise
 //!   [`GlobalHeaders::Refuse`] against `Apply` and `Defer`.
+//!
+//! A header is read only where its checksum matches, which a mutation almost
+//! never leaves it doing. Most mutants therefore have the checksum of every
+//! header in them computed again ([`reseal`]).
 
 #![no_main]
 #![forbid(unsafe_code)]
@@ -33,7 +37,7 @@ use std::io::{Cursor, Read};
 use ferrotape::{
     Chunk, Decoder, Entry, EntryKind, Error, ErrorKind, GlobalHeaders, Level, Reader, Step,
 };
-use libfuzzer_sys::fuzz_target;
+use libfuzzer_sys::{fuzz_mutator, fuzz_target, fuzzer_mutate};
 
 /// The most `finish` reads after the archive: more than any input holds.
 const TRAILING: u64 = 1 << 32;
@@ -391,6 +395,56 @@ const MODES: [GlobalHeaders; 3] = [
     GlobalHeaders::Apply,
     GlobalHeaders::Defer,
 ];
+
+/// Where a header block keeps its size, its checksum and its typeflag.
+const SIZE: std::ops::Range<usize> = 124..136;
+const CHECKSUM: std::ops::Range<usize> = 148..156;
+const TYPEFLAG: usize = 156;
+
+/// Computes the checksum of each header block of `archive` again: each block
+/// past the data the header before it declares, as far as a block of zeros or
+/// a size that is not octal digits.
+fn reseal(archive: &mut [u8]) {
+    let mut at = 0;
+    while let Some(block) = archive.get_mut(at..at + BLOCK as usize) {
+        if block.iter().all(|byte| *byte == 0) {
+            return;
+        }
+        block[CHECKSUM].fill(b' ');
+        let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+        block[CHECKSUM].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        // A link, a device, a directory and a FIFO have no data after them.
+        let size = if matches!(block[TYPEFLAG], b'1'..=b'6') {
+            0
+        } else {
+            let digits = block[SIZE].trim_ascii_end();
+            let digits = digits.strip_suffix(b"\0").unwrap_or(digits);
+            let Some(size) = std::str::from_utf8(digits)
+                .ok()
+                .and_then(|digits| usize::from_str_radix(digits, 8).ok())
+            else {
+                return;
+            };
+            size
+        };
+        let Some(next) = size
+            .checked_next_multiple_of(BLOCK as usize)
+            .and_then(|data| data.checked_add(at + BLOCK as usize))
+        else {
+            return;
+        };
+        at = next;
+    }
+}
+
+fuzz_mutator!(|data: &mut [u8], size: usize, max_size: usize, seed: u32| {
+    let size = fuzzer_mutate(data, size, max_size);
+    // One mutant in eight is left as it is, its checksums as they fall.
+    if !seed.is_multiple_of(8) {
+        reseal(&mut data[..size]);
+    }
+    size
+});
 
 fuzz_target!(|input: &[u8]| {
     let length = input.len() as u64;

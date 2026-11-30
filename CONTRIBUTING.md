@@ -132,8 +132,11 @@ library's build:
   global-header mode. It reads from a `Read` and by seeking, and reads each
   member's data or skips it. It checks that the four ways agree, that a
   refusal is final, and that every offset and size stays within the input.
-  It also checks that `Strict` reads nothing `Compatible` reads otherwise,
-  and `Refuse` nothing `Apply` or `Defer` does.
+  It reads a sparse member both as its file and as stored, and checks that
+  the two agree. It also checks that `Strict` reads nothing `Compatible`
+  reads otherwise, and `Refuse` nothing `Apply` or `Defer` does. Most of its
+  mutants have their headers' checksums computed again, since a header is
+  read only where its checksum matches.
 - `round_trip` generates headers from its input and writes them. It checks
   that a header it refuses writes nothing, and that every other reads back as
   set at each level and in each mode. The one exception is a member whose mode
@@ -141,10 +144,13 @@ library's build:
   refuses.
 
 The targets need a nightly toolchain. CI builds both and runs each for a
-fixed number of runs. After changing the reader or the writer, run the
-target that drives it for a while before opening the pull request:
+fixed number of runs, `read` from the catalog's archives. After changing the
+reader or the writer, run the target that drives it for a while before
+opening the pull request. The first command below builds the archives into
+the corpus, which is not tracked:
 
 ```sh
+cargo run -p ferrotape-harness -- build catalog fuzz/corpus/read
 cd fuzz
 cargo +nightly fuzz run read
 cargo +nightly fuzz run read -- -jobs=4 -workers=4

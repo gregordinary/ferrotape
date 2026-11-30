@@ -130,11 +130,18 @@ jobs:
         # drives.
         working-directory: fuzz
         run: cargo "+$FUZZ_NIGHTLY" fuzz build
+      - name: Build the catalog's archives as the read target's corpus
+        # A header is read only where its checksum matches, which the fuzzer
+        # does not come to from nothing: without these, the run refuses every
+        # input at its first block. The harness builds with the pinned
+        # toolchain, not the nightly.
+        run: cargo run -p ferrotape-harness -- build catalog fuzz/corpus/read
       - name: Smoke run
-        # Each target from an empty corpus, for a fixed number of runs from a
-        # fixed seed, so a failure here reproduces with the same command. It
-        # catches a property a change breaks on inputs found in seconds;
-        # longer runs are made by hand (CONTRIBUTING.md).
+        # Each target for a fixed number of runs from a fixed seed, `read`
+        # from the catalog's archives and `round_trip` from an empty corpus,
+        # so a failure here reproduces with the same commands. It catches a
+        # property a change breaks on inputs found in minutes; longer runs
+        # are made by hand (CONTRIBUTING.md).
         working-directory: fuzz
         run: |
           for target in $(cargo "+$FUZZ_NIGHTLY" fuzz list); do
