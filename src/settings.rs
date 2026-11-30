@@ -121,6 +121,12 @@ pub enum Level {
     ///   holds the header's.
     ///
     /// A reader outside the four can read what this level accepts otherwise.
+    ///
+    /// One kind of archive GNU tar writes is refused at both levels
+    /// ([`SparseFlaw::Name`](crate::SparseFlaw::Name)). It is a sparse member
+    /// in format 0.1, which GNU tar writes only where asked
+    /// (`--sparse-version=0.1`), with a name longer than the header's field.
+    /// Python names such a member otherwise than the others do.
     Compatible,
 }
 

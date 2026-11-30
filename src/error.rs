@@ -982,6 +982,10 @@ pub enum SparseFlaw {
     /// Python takes the later of a record and the name, and extracts nothing
     /// for an empty one. It keeps a NUL that GNU tar and bsdtar cut at. bsdtar
     /// alone extracts a directory for one ending in `/`.
+    ///
+    /// GNU tar writes such a member in format 0.1, with
+    /// `--sparse-version=0.1`, where the name is longer than the header's
+    /// field. The `path` record then holds a placeholder.
     Name,
     /// A pax `size` record on a sparse member, which Python reads as its
     /// data's length.
