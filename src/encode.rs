@@ -416,6 +416,10 @@ impl Header {
             if time.is_some_and(|time| time.secs() < 0 && time.nanos() != 0) {
                 return Err(HeaderError::FractionBeforeEpoch(keyword));
             }
+            // bsdtar ignores a record of this time.
+            if time.is_some_and(|time| time.secs() == i64::MIN) {
+                return Err(HeaderError::TimeOutOfRange(keyword));
+            }
         }
         for (name, value) in &self.xattrs {
             let escapes = name
@@ -811,6 +815,10 @@ pub enum HeaderError {
     /// otherwise than the other readers
     /// ([`ErrorKind::FractionBeforeEpoch`](crate::ErrorKind::FractionBeforeEpoch)).
     FractionBeforeEpoch(Keyword),
+    /// A time of -2^63 seconds, the least a [`Timestamp`] holds, which bsdtar
+    /// ignores in a pax record and the other readers read
+    /// ([`ErrorKind::PaxValue`](crate::ErrorKind::PaxValue)).
+    TimeOutOfRange(Keyword),
     /// A device number is larger than eight octal digits hold (16,777,215).
     /// GNU tar fails on a larger one in GNU's base-256 form, and only bsdtar
     /// applies a `SCHILY.devmajor` record.
@@ -886,6 +894,9 @@ impl fmt::Display for HeaderError {
                 f,
                 "the {keyword} is before 1970 and has a fraction of a second",
             ),
+            HeaderError::TimeOutOfRange(keyword) => {
+                write!(f, "the {keyword} is before the earliest time written")
+            }
             HeaderError::DeviceOutOfRange { major, minor } => {
                 write!(f, "the device numbers {major},{minor} are too large")
             }

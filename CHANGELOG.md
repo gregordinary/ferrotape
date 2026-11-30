@@ -41,6 +41,10 @@ does.
   for the field, as every writer cuts one. A name that is not ASCII, as Python
   and Go write it, is refused. `Compatible` reads each with the record's name,
   as 0.1.0 does.
+- A pax `mtime`, `atime` or `ctime` of -2^63 seconds is refused
+  (`ErrorKind::PaxValue`). bsdtar ignores such a record as malformed and takes
+  the header's time, where 0.1.0 read it with GNU tar, Python and Go.
+  `Header` refuses the time too (`HeaderError::TimeOutOfRange`).
 
 ### Fixed
 

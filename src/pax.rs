@@ -861,6 +861,11 @@ fn time(value: &[u8]) -> Result<Timestamp, Numeric> {
         .checked_add(u32::from(finer))
         .ok_or(Numeric::OutOfRange)?;
     if ceiling == 0 {
+        // bsdtar ignores a time of -2^63 seconds as malformed, where GNU tar,
+        // Go and Python read it (`ErrorKind::PaxValue`).
+        if secs == i64::MIN {
+            return Err(Numeric::OutOfRange);
+        }
         return Ok(Timestamp::from_secs(secs));
     }
     // A ceiling of a whole second leaves no nanoseconds past the second below.

@@ -212,8 +212,12 @@ pub enum ErrorKind {
     /// is refused, since GNU tar refuses a `size` of `+5` and bsdtar misframes
     /// the archive on it. A `uid` or `gid` above 2^32 - 1 is out of range,
     /// which GNU tar refuses and the other readers read. Ids here are 32-bit.
-    /// A `size` is out of range where the block padding after it would not
-    /// fit in 64 bits.
+    /// A `size` of 2^60 or more is out of range, which bsdtar stops at and the
+    /// other readers read.
+    ///
+    /// A time of -2^63 seconds is out of range too. bsdtar ignores it as
+    /// malformed, taking the header's modification time, or no access or
+    /// change time. GNU tar, Go and Python read it.
     PaxValue {
         /// The record's keyword.
         keyword: Keyword,

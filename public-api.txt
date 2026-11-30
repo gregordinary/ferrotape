@@ -153,6 +153,7 @@ pub ferrotape::HeaderError::RepeatedXattr::name: alloc::vec::Vec<u8>
 pub ferrotape::HeaderError::ReservedKeyword
 pub ferrotape::HeaderError::ReservedKeyword::keyword: alloc::vec::Vec<u8>
 pub ferrotape::HeaderError::SizeOutOfRange(u64)
+pub ferrotape::HeaderError::TimeOutOfRange(ferrotape::Keyword)
 pub ferrotape::HeaderError::TrailingSlash
 pub ferrotape::HeaderError::XattrName
 pub ferrotape::HeaderError::XattrName::name: alloc::vec::Vec<u8>

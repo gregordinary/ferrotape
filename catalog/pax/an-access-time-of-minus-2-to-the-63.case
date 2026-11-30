@@ -1,0 +1,35 @@
+[statement]
+A pax `atime` of -2^63 seconds, the least a 64-bit time holds. bsdtar ignores
+the record as malformed, and reads no such time. GNU tar, Python and Go
+read the record, Go alone of them reporting it. Refused.
+
+[archive]
+pax atime=-9223372036854775808
+header name=f mtime=5
+header name=tail mtime=6
+end
+
+[verdict]
+all: refused PaxValue at 0
+
+[gnu-tar 1.35]
+member listed=- path=f size=0 mode=0o644 mtime=5 uid=0 gid=0 owner=root/root data=""
+member listed=- path=tail size=0 mode=0o644 mtime=6 uid=0 gid=0 owner=root/root data=""
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=f size=0 mode=0o644 mtime=5 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=tail size=0 mode=0o644 mtime=6 uid=0 gid=0 uname=root gname=root data=""
+warning "bsdtar: Ignoring malformed pax atime"
+warning "bsdtar: Error exit delayed from previous errors"
+exit 1
+
+[python 3.12.3]
+member type=0 path=f size=0 mode=0o644 mtime=5 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=tail size=0 mode=0o644 mtime=6 uid=0 gid=0 uname=root gname=root data=""
+ok
+
+[go 1.27.0]
+member type=0 path=f size=0 mode=0o644 mtime=5 atime=-9223372036854775808 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=tail size=0 mode=0o644 mtime=6 uid=0 gid=0 uname=root gname=root data=""
+ok

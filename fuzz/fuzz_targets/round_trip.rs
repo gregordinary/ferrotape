@@ -96,13 +96,12 @@ fn id(u: &mut Unstructured<'_>) -> Result<u32> {
 }
 
 fn time(u: &mut Unstructured<'_>) -> Result<Timestamp> {
-    let edges = [0, 1 << 31, (1 << 33) - 1, 1 << 33, 10_000_000_000];
+    let edges = [0, 1 << 31, (1 << 33) - 1, 1 << 33, 10_000_000_000, 1 << 63];
     let magnitude = near(u, &edges)?;
-    let magnitude = i64::try_from(magnitude).unwrap_or(i64::MAX);
     let secs = if u.ratio(1, 4)? {
-        -magnitude
+        0i64.checked_sub_unsigned(magnitude).unwrap_or(i64::MIN)
     } else {
-        magnitude
+        i64::try_from(magnitude).unwrap_or(i64::MAX)
     };
     let nanos = if u.ratio(1, 2)? {
         0

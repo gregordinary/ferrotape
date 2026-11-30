@@ -347,7 +347,7 @@ fn times_read_back_to_the_nanosecond_before_1970_and_after_the_block_holds() {
         (-1, 0),
         (-6, 0),
         (i64::MAX, 999_999_999),
-        (i64::MIN, 0),
+        (i64::MIN + 1, 0),
     ];
     let mut specs = Vec::new();
     for (index, (secs, nanos)) in times.into_iter().enumerate() {
@@ -1181,6 +1181,28 @@ fn a_time_before_1970_with_a_fraction_is_refused() {
     assert_eq!(
         HeaderError::FractionBeforeEpoch(ferrotape::Keyword::Atime).to_string(),
         "the atime is before 1970 and has a fraction of a second",
+    );
+}
+
+#[test]
+fn a_time_bsdtar_ignores_is_refused() {
+    let earliest = Timestamp::from_secs(i64::MIN);
+    for keyword in [
+        ferrotape::Keyword::Mtime,
+        ferrotape::Keyword::Atime,
+        ferrotape::Keyword::Ctime,
+    ] {
+        let mut header = Header::file("f", 0);
+        match keyword {
+            ferrotape::Keyword::Mtime => header.set_mtime(earliest),
+            ferrotape::Keyword::Atime => header.set_atime(earliest),
+            _ => header.set_ctime(earliest),
+        };
+        assert_eq!(header.encode(), Err(HeaderError::TimeOutOfRange(keyword)));
+    }
+    assert_eq!(
+        HeaderError::TimeOutOfRange(ferrotape::Keyword::Mtime).to_string(),
+        "the mtime is before the earliest time written",
     );
 }
 

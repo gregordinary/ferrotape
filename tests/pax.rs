@@ -459,11 +459,24 @@ fn a_number_is_decimal_digits_and_nothing_else() {
     }
 
     // The extremes the forms reach still read.
-    let entry = with_records(&pax_record(b"mtime", b"-9223372036854775808")).unwrap();
-    assert_eq!((entry.mtime().secs(), entry.mtime().nanos()), (i64::MIN, 0));
+    for spelled in ["-9223372036854775807", "-9223372036854775807.0"] {
+        let entry = with_records(&pax_record(b"mtime", spelled.as_bytes())).unwrap();
+        assert_eq!(
+            (entry.mtime().secs(), entry.mtime().nanos()),
+            (i64::MIN + 1, 0)
+        );
+    }
+    // bsdtar ignores -2^63 seconds, and reads the second after it.
     for (keyword, spelled, known) in [
         (&b"mtime"[..], &b"9223372036854775808"[..], Keyword::Mtime),
+        (b"mtime", b"-9223372036854775808", Keyword::Mtime),
+        (b"mtime", b"-9223372036854775808.", Keyword::Mtime),
+        (b"mtime", b"-9223372036854775808.0", Keyword::Mtime),
+        (b"mtime", b"-09223372036854775808", Keyword::Mtime),
+        (b"atime", b"-9223372036854775808", Keyword::Atime),
+        (b"ctime", b"-9223372036854775808", Keyword::Ctime),
         (b"mtime", b"-9223372036854775808.5", Keyword::Mtime),
+        (b"mtime", b"-9223372036854775809", Keyword::Mtime),
         (b"size", b"99999999999999999999999", Keyword::Size),
     ] {
         assert_eq!(

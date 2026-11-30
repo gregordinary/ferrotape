@@ -1,0 +1,36 @@
+[statement]
+A modification time of -2^63 seconds in a header's field, in base-256. Every
+reader reads it, bsdtar too, which ignores the same time in a pax record.
+
+[archive]
+header name=f mtime=base256:-9223372036854775808
+header name=g magic=gnu mtime=base256:-9223372036854775808
+header name=tail mtime=6
+end
+
+[verdict]
+all: read
+
+[gnu-tar 1.35]
+member listed=- path=f size=0 mode=0o644 mtime=-9223372036854775808 uid=0 gid=0 owner=root/root data=""
+member listed=- path=g size=0 mode=0o644 mtime=-9223372036854775808 uid=0 gid=0 owner=root/root data=""
+member listed=- path=tail size=0 mode=0o644 mtime=6 uid=0 gid=0 owner=root/root data=""
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=f size=0 mode=0o644 mtime=-9223372036854775808 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=g size=0 mode=0o644 mtime=-9223372036854775808 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=tail size=0 mode=0o644 mtime=6 uid=0 gid=0 uname=root gname=root data=""
+exit 0
+
+[python 3.12.3]
+member type=0 path=f size=0 mode=0o644 mtime=-9223372036854775808 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=g size=0 mode=0o644 mtime=-9223372036854775808 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=tail size=0 mode=0o644 mtime=6 uid=0 gid=0 uname=root gname=root data=""
+ok
+
+[go 1.27.0]
+member type=0 path=f size=0 mode=0o644 mtime=-9223372036854775808 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=g size=0 mode=0o644 mtime=-9223372036854775808 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=tail size=0 mode=0o644 mtime=6 uid=0 gid=0 uname=root gname=root data=""
+ok
