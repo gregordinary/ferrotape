@@ -15,7 +15,7 @@ strict defer: refused RepeatedKeyword at 0
 compatible defer: read
 
 [gnu-tar 1.35]
-member listed=l path=l link=one size=0 mode=0o644
+member listed=l path=l link=one size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
 exit 0
 
 [bsdtar 3.8.11]

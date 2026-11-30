@@ -14,7 +14,7 @@ end
 all: refused RepeatedMetadata at 1024
 
 [gnu-tar 1.35]
-member listed=- path=plain size=6 mode=0o644 data="hello\n"
+member listed=- path=plain size=6 mode=0o644 mtime=100 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]

@@ -15,13 +15,13 @@ strict: refused Sparse(PaxForm) at 1024
 compatible: refused Sparse(NotRegular) at 1024
 
 [gnu-tar 1.35]
-member listed=l path=sp link="" size=2048 mode=0o644
-member listed=- path=tail size=6 mode=0o644
+member listed=l path=sp link="" size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
 exit 0
 
 [bsdtar 3.8.11]
-member listed=l path=sp link="" size=0 mode=0o644
-member listed=- path=tail size=6 mode=0o644
+member listed=l path=sp link="" size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 warning "bsdtar: Non-regular file cannot be sparse"
 warning "bsdtar: Damaged tar archive (bad header checksum)"
 warning "bsdtar: Retrying..."

@@ -10,13 +10,13 @@ bytes "x"*600
 all: refused Truncated at 1112
 
 [gnu-tar 1.35]
-member listed=- path=short size=1000 mode=0o644 data="x"*512
+member listed=- path=short size=1000 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="x"*512
 warning "tar: Unexpected EOF in archive"
 warning "tar: Error is not recoverable: exiting now"
 exit 2
 
 [bsdtar 3.8.11]
-member listed=- path=short size=1000 mode=0o644
+member listed=- path=short size=1000 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=failed
 warning "bsdtar: Truncated input file (needed 1024 bytes, only 600 available)"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1

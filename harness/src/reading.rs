@@ -13,10 +13,13 @@
 //! - `device`, a character or block device's major and minor numbers;
 //! - `mode`, the permission bits, in octal: as Go and Python report the
 //!   mode field, and as GNU tar's and bsdtar's listings show them;
-//! - `mtime`, in whole seconds, floored; `uid`, `gid`, `uname`, `gname`;
+//! - `mtime`, `atime` and `ctime`, in whole seconds, floored; `uid`, `gid`;
+//! - `owner`, GNU tar's column of its owner's and group's names, `user/group`,
+//!   an id in place of a name that is empty; `uname` and `gname`, for the
+//!   readers that report each;
 //! - `data`, the member's data: quoted, or where its quoted form would be
 //!   long, its length and its 64-bit FNV-1a digest in hexadecimal
-//!   (`600:9b2d...`);
+//!   (`600:9b2d...`), or `failed` where the reader fails to read it;
 //! - `note`, what a listing appends to a member's name, which is not part
 //!   of it (GNU tar's `--Volume Header--`, for one).
 //!
@@ -50,10 +53,16 @@ pub struct Member {
     pub mode: Option<i128>,
     /// Its modification time, in whole seconds.
     pub mtime: Option<i128>,
+    /// Its access time, in whole seconds.
+    pub atime: Option<i128>,
+    /// Its change time, in whole seconds.
+    pub ctime: Option<i128>,
     /// Its owner's id.
     pub uid: Option<i128>,
     /// Its group's id.
     pub gid: Option<i128>,
+    /// The column of a listing that names its owner and group.
+    pub owner: Option<Vec<u8>>,
     /// Its owner's name.
     pub uname: Option<Vec<u8>>,
     /// Its group's name.
@@ -71,6 +80,8 @@ pub enum Data {
     Bytes(Vec<u8>),
     /// The length and digest of bytes too long to write out.
     Digest(u64, u64),
+    /// None: the reader failed to read it.
+    Failed,
 }
 
 impl Data {
@@ -88,6 +99,7 @@ impl Data {
         match self {
             Data::Bytes(b) => b == bytes,
             Data::Digest(len, digest) => *len == bytes.len() as u64 && *digest == fnv(bytes),
+            Data::Failed => false,
         }
     }
 }
@@ -97,6 +109,7 @@ impl fmt::Display for Data {
         match self {
             Data::Bytes(bytes) => f.write_str(&value::quoted(bytes)),
             Data::Digest(len, digest) => write!(f, "{len}:{digest:016x}"),
+            Data::Failed => f.write_str("failed"),
         }
     }
 }
@@ -275,13 +288,18 @@ fn member(fields: &[&str]) -> Result<Member, String> {
             "mtime" => {
                 member.mtime = Some(text.parse().map_err(|_| format!("`{word}`: a bad time"))?);
             }
+            "atime" => member.atime = Some(number(text)?),
+            "ctime" => member.ctime = Some(number(text)?),
             "uid" => member.uid = Some(number(text)?),
             "gid" => member.gid = Some(number(text)?),
+            "owner" => member.owner = Some(value::parse(text)?),
             "uname" => member.uname = Some(value::parse(text)?),
             "gname" => member.gname = Some(value::parse(text)?),
             "data" => {
                 member.data = Some(if text.starts_with('"') {
                     Data::Bytes(value::parse(text)?)
+                } else if text == "failed" {
+                    Data::Failed
                 } else {
                     let (len, digest) = text
                         .split_once(':')
@@ -302,8 +320,8 @@ fn member(fields: &[&str]) -> Result<Member, String> {
 
 /// The fields of a member line, in the order they are written.
 const ORDER: &[&str] = &[
-    "type", "listed", "path", "link", "size", "device", "mode", "mtime", "uid", "gid", "uname",
-    "gname", "data", "note",
+    "type", "listed", "path", "link", "size", "device", "mode", "mtime", "atime", "ctime", "uid",
+    "gid", "owner", "uname", "gname", "data", "note",
 ];
 
 impl fmt::Display for Member {
@@ -332,11 +350,20 @@ impl fmt::Display for Member {
         if let Some(mtime) = self.mtime {
             let _ = write!(line, " mtime={mtime}");
         }
+        if let Some(atime) = self.atime {
+            let _ = write!(line, " atime={atime}");
+        }
+        if let Some(ctime) = self.ctime {
+            let _ = write!(line, " ctime={ctime}");
+        }
         if let Some(uid) = self.uid {
             let _ = write!(line, " uid={uid}");
         }
         if let Some(gid) = self.gid {
             let _ = write!(line, " gid={gid}");
+        }
+        if let Some(owner) = &self.owner {
+            let _ = write!(line, " owner={}", value::render(owner));
         }
         if let Some(uname) = &self.uname {
             let _ = write!(line, " uname={}", value::render(uname));

@@ -15,7 +15,7 @@ end
 all: refused Sparse(Global) at 0
 
 [gnu-tar 1.35]
-member listed=- path=sp size=2048 mode=0o644 data=2048:0135026b316016f7
+member listed=- path=sp size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=2048:0135026b316016f7
 exit 0
 
 [bsdtar 3.8.11]

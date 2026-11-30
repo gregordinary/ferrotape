@@ -15,8 +15,8 @@ end
 all: refused EmptyMetadata at 0
 
 [gnu-tar 1.35]
-member listed=- path=a size=1 mode=0o644 data="x"
-member listed=- path=b size=1 mode=0o644 data="y"
+member listed=- path=a size=1 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="x"
+member listed=- path=b size=1 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="y"
 exit 0
 
 [bsdtar 3.8.11]

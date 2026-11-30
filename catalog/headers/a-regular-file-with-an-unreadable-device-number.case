@@ -12,7 +12,7 @@ end
 all: refused HeaderField at 0
 
 [gnu-tar 1.35]
-member listed=- path=reg size=2 mode=0o644 data="r\n"
+member listed=- path=reg size=2 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="r\n"
 exit 0
 
 [bsdtar 3.8.11]

@@ -12,11 +12,11 @@ end
 all: refused PrefixArea at 0
 
 [gnu-tar 1.35]
-member listed=- path=v7name size=2 mode=0o644 data="v\n"
+member listed=- path=v7name size=2 mode=0o644 mtime=0 uid=0 gid=0 owner=0/0 data="v\n"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=v7name size=2 mode=0o644
+member listed=- path=v7name size=2 mode=0o644 mtime=0 uid=0 gid=0 uname="" gname="" data="v\n"
 exit 0
 
 [python 3.12.3]

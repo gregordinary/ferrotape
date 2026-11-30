@@ -19,8 +19,8 @@ apply: refused GlobalRecord at 0
 defer: read
 
 [gnu-tar 1.35]
-member listed=- path=renamed size=0 mode=0o644 data=""
-member listed=- path=renamed size=0 mode=0o644 data=""
+member listed=- path=renamed size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
+member listed=- path=renamed size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
 warning "tar: Skipping to next header"
 warning "tar: Skipping to next header"
 warning "tar: Exiting with failure status due to previous errors"

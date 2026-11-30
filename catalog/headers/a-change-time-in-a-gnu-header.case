@@ -1,0 +1,38 @@
+[statement]
+A change time in a GNU header's own field, at byte 357, its access time's
+field empty. bsdtar and Go report it, and a pax `ctime` over it. ferrotape
+reads a change time from a pax record alone. No reader sets one.
+
+[archive]
+header name=f magic=gnu @357="00000001750\0"
+pax ctime=77
+header name=g magic=gnu @357="00000001750\0"
+header name=tail
+end
+
+[verdict]
+all: read
+
+[gnu-tar 1.35]
+member listed=- path=f size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
+member listed=- path=g size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
+member listed=- path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=f size=0 mode=0o644 mtime=0 ctime=1000 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=g size=0 mode=0o644 mtime=0 ctime=77 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+exit 0
+
+[python 3.12.3]
+member type=0 path=f size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=g size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+ok
+
+[go 1.27.0]
+member type=0 path=f size=0 mode=0o644 mtime=0 ctime=1000 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=g size=0 mode=0o644 mtime=0 ctime=77 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+ok

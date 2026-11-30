@@ -14,8 +14,8 @@ end
 all: refused SparseFields at 0
 
 [gnu-tar 1.35]
-member listed=- path=x size=512 mode=0o644 data="S"*512
-member listed=- path=tail size=6 mode=0o644 data="hello\n"
+member listed=- path=x size=512 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="S"*512
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]

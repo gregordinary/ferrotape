@@ -15,11 +15,11 @@ end
 all: refused PrefixArea at 0
 
 [gnu-tar 1.35]
-member listed=- path=gnuname size=2 mode=0o644 data="g\n"
+member listed=- path=gnuname size=2 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="g\n"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=gnuname size=2 mode=0o644
+member listed=- path=gnuname size=2 mode=0o644 mtime=0 atime=1234567 ctime=7654321 uid=0 gid=0 uname=root gname=root data="g\n"
 exit 0
 
 [python 3.12.3]
@@ -27,5 +27,5 @@ member type=0 path=00004553207/gnuname size=2 mode=0o644 mtime=0 uid=0 gid=0 una
 ok
 
 [go 1.27.0]
-member type=0 path=gnuname size=2 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="g\n"
+member type=0 path=gnuname size=2 mode=0o644 mtime=0 atime=1234567 ctime=7654321 uid=0 gid=0 uname=root gname=root data="g\n"
 ok

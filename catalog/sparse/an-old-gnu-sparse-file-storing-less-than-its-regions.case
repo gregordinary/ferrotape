@@ -14,13 +14,13 @@ end
 all: refused Sparse(StoredSize) at 0
 
 [gnu-tar 1.35]
-member listed=- path=sp size=2048 mode=0o644 data=2048:1a2ac4d3b4c1b56d
-member listed=- path=tail size=6 mode=0o644
+member listed=- path=sp size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=2048:1a2ac4d3b4c1b56d
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=sp size=2048 mode=0o644
-member listed=- path=tail size=6 mode=0o644
+member listed=- path=sp size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="S"*512"\0"*1536
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 exit 0
 
 [python 3.12.3]

@@ -44,31 +44,31 @@ strict: refused Sparse(PaxForm) at 1024
 compatible: read
 
 [gnu-tar 1.35]
-member listed=- path=s0 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s1 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s2 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s3 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s4 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s5 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s6 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s7 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s8 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=s9 size=2048 mode=0o644 data="\0"*1536"S"*512
-member listed=- path=tail size=6 mode=0o644 data="hello\n"
+member listed=- path=s0 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s1 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s2 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s3 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s4 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s5 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s6 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s7 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s8 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=s9 size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1536"S"*512
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=s0 size=2048 mode=0o644
-member listed=- path=s1 size=2048 mode=0o644
-member listed=- path=s2 size=2048 mode=0o644
-member listed=- path=s3 size=2048 mode=0o644
-member listed=- path=s4 size=2048 mode=0o644
-member listed=- path=s5 size=2048 mode=0o644
-member listed=- path=s6 size=2048 mode=0o644
-member listed=- path=s7 size=2048 mode=0o644
-member listed=- path=s8 size=2048 mode=0o644
-member listed=- path=s9 size=2048 mode=0o644
-member listed=- path=tail size=6 mode=0o644
+member listed=- path=s0 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s1 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s2 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s3 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s4 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s5 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s6 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s7 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s8 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=s9 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 exit 0
 
 [python 3.12.3]

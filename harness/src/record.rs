@@ -2,12 +2,18 @@
 //! reports into a reading.
 //!
 //! GNU tar and bsdtar are run as commands and read through their verbose
-//! listings; GNU tar's regular files' data through an extraction to a
-//! command, this program's `gnu-data`. Python's `tarfile` and Go's
-//! `archive/tar` are run through the small drivers in `drivers/`, which print
-//! each member's fields in hexadecimal. Each command is found on `PATH`, or
-//! where an environment variable names it: `FERROTAPE_GNU_TAR`,
-//! `FERROTAPE_BSDTAR`, `FERROTAPE_PYTHON`, `FERROTAPE_GO`.
+//! listings. GNU tar's names for a member's owner are read through a second
+//! listing, and its regular files' data through an extraction to a command,
+//! this program's `gnu-data`. What bsdtar's listing does not show of a member
+//! (its times, its owner, its data) is read through a driver that calls the
+//! libarchive installed beside it. Python's `tarfile` and Go's `archive/tar`
+//! are run through drivers too. The drivers, in `drivers/`, print each
+//! member's fields, the text ones in hexadecimal.
+//!
+//! Each command is found on `PATH`, or where an environment variable names
+//! it: `FERROTAPE_GNU_TAR`, `FERROTAPE_BSDTAR`, `FERROTAPE_PYTHON`,
+//! `FERROTAPE_GO`. The C compiler that builds libarchive's driver is `cc`, or
+//! what `CC` names.
 
 use std::ffi::OsString;
 use std::fs;
@@ -70,16 +76,17 @@ fn run(mut command: Command) -> Result<Output, String> {
         .map_err(|e| format!("running {command:?}: {e}"))
 }
 
-/// The reference readers, ready to read: their versions found, and Go's
-/// driver built.
+/// The reference readers, ready to read: their versions found, and Go's and
+/// libarchive's drivers built.
 pub struct Readers {
     scratch: PathBuf,
     versions: Vec<(Reader, String)>,
     go_driver: PathBuf,
+    libarchive_driver: PathBuf,
 }
 
 impl Readers {
-    /// Finds each reader's version and builds Go's driver, in `scratch`, a
+    /// Finds each reader's version and builds the drivers, in `scratch`, a
     /// directory the readers may write in.
     pub fn new(scratch: &Path) -> Result<Readers, String> {
         fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
@@ -101,11 +108,33 @@ impl Readers {
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
-        Ok(Readers {
+        let libarchive_driver = scratch.join("libarchive-reader");
+        build_libarchive_driver(&libarchive_driver)?;
+        let readers = Readers {
             scratch: scratch.to_owned(),
             versions,
             go_driver,
-        })
+            libarchive_driver,
+        };
+        // The driver stands for bsdtar, so it calls the same libarchive.
+        let output = run({
+            let mut c = command(&readers.libarchive_driver);
+            c.arg(scratch.join("no-such-archive"));
+            c
+        })?;
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        let called = text
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("version\tlibarchive "))
+            .unwrap_or_default();
+        if called != readers.version(Reader::Bsdtar) {
+            return Err(format!(
+                "bsdtar is {}, and the libarchive beside it {called}",
+                readers.version(Reader::Bsdtar)
+            ));
+        }
+        Ok(readers)
     }
 
     /// The version of `reader` that reads.
@@ -138,7 +167,7 @@ impl Readers {
         for reader in Reader::ALL {
             let reading = match reader {
                 Reader::GnuTar => gnu_tar(dir)?,
-                Reader::Bsdtar => bsdtar(dir)?,
+                Reader::Bsdtar => bsdtar(dir, &self.libarchive_driver)?,
                 Reader::Python => {
                     let mut c = reader_command(Reader::Python);
                     c.arg("-I")
@@ -158,6 +187,68 @@ impl Readers {
         }
         Ok(out)
     }
+}
+
+/// Builds the driver that calls the libarchive installed beside bsdtar, at
+/// `out`: `include/archive.h` and `lib/libarchive.a` in the directory above
+/// bsdtar's, as `readers.sh` installs them, linked with the libraries its
+/// `lib/pkgconfig/libarchive.pc` names.
+fn build_libarchive_driver(out: &Path) -> Result<(), String> {
+    let (variable, default) = names(Reader::Bsdtar);
+    let bsdtar = std::env::var_os(variable).unwrap_or_else(|| default.into());
+    let found = if Path::new(&bsdtar).components().count() > 1 {
+        PathBuf::from(&bsdtar)
+    } else {
+        std::env::var_os("PATH")
+            .iter()
+            .flat_map(std::env::split_paths)
+            .map(|dir| dir.join(&bsdtar))
+            .find(|path| path.is_file())
+            .ok_or_else(|| format!("{} is not on PATH", Path::new(&bsdtar).display()))?
+    };
+    let prefix = found
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| format!("{} is in no directory", found.display()))?;
+    let library = prefix.join("lib/libarchive.a");
+    let include = prefix.join("include");
+    if !library.is_file() || !include.join("archive.h").is_file() {
+        return Err(format!(
+            "no libarchive beside {}: {} and {}/archive.h, as harness/readers.sh installs them",
+            found.display(),
+            library.display(),
+            include.display()
+        ));
+    }
+    let described =
+        fs::read_to_string(prefix.join("lib/pkgconfig/libarchive.pc")).map_err(|e| {
+            format!(
+                "lib/pkgconfig/libarchive.pc beside {}: {e}",
+                found.display()
+            )
+        })?;
+    let libraries = described
+        .lines()
+        .find_map(|line| line.strip_prefix("Libs.private:"))
+        .unwrap_or_default();
+    let mut build = command(std::env::var_os("CC").unwrap_or_else(|| "cc".into()));
+    build
+        .arg("-O1")
+        .arg("-o")
+        .arg(out)
+        .arg("-I")
+        .arg(&include)
+        .arg(drivers().join("libarchive_reader.c"))
+        .arg(&library)
+        .args(libraries.split_whitespace());
+    let output = run(build)?;
+    if !output.status.success() {
+        return Err(format!(
+            "building the libarchive driver: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(())
 }
 
 /// The version a reader reports.
@@ -205,10 +296,18 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// A whole number of seconds, or `-` for none.
+fn seconds(text: &str) -> Result<Option<i128>, String> {
+    match text {
+        "-" => Ok(None),
+        _ => text.parse().map(Some).map_err(|e| format!("`{text}`: {e}")),
+    }
+}
+
 /// A driver's reading: lines of tab-separated fields, `member` with
 /// typeflag, path, link target, size, device major and minor, mode, mtime,
-/// uid, gid, uname, gname and data (`-` for none), the text ones in
-/// hexadecimal; then `ok`, or `error` and a message.
+/// atime, ctime (`-` for none), uid, gid, uname, gname and data (`-` for
+/// none), the text ones in hexadecimal; then `ok`, or `error` and a message.
 fn driver(command: Command) -> Result<Reading, String> {
     let output = run(command)?;
     if !output.stderr.is_empty() {
@@ -233,6 +332,8 @@ fn driver(command: Command) -> Result<Reading, String> {
                 minor,
                 mode,
                 mtime,
+                atime,
+                ctime,
                 uid,
                 gid,
                 uname,
@@ -254,7 +355,9 @@ fn driver(command: Command) -> Result<Reading, String> {
                         None
                     },
                     mode: Some(number(mode)?),
-                    mtime: Some(mtime.parse().map_err(|e| format!("`{line}`: {e}"))?),
+                    mtime: seconds(mtime)?,
+                    atime: seconds(atime)?,
+                    ctime: seconds(ctime)?,
                     uid: Some(number(uid)?),
                     gid: Some(number(gid)?),
                     uname: Some(unhex(uname)?),
@@ -367,15 +470,23 @@ fn listing(stdout: &[u8], reader: Reader) -> Result<Vec<Member>, String> {
             )
         };
         let (mut columns, mut name) = split_listing(line, fields).ok_or_else(unreadable)?;
+        let mut mtime = None;
+        let (mut uid, mut gid) = (None, None);
         // GNU tar shows a time it cannot write as a date as one number, in
         // place of the date and the time.
         if reader == Reader::GnuTar {
             let time = if is_date(columns[3]) {
+                mtime = Some(date_seconds(columns[3], columns[4]).ok_or_else(unreadable)?);
                 columns[3].len() + 1 + columns[4].len()
             } else {
                 (columns, name) = split_listing(line, fields - 1).ok_or_else(unreadable)?;
+                mtime = Some(whole_seconds(columns[3]).ok_or_else(unreadable)?);
                 columns[3].len()
             };
+            let owner = std::str::from_utf8(columns[1]).unwrap_or_default();
+            let (user, group) = owner.split_once('/').ok_or_else(unreadable)?;
+            uid = Some(user.parse().map_err(|_| unreadable())?);
+            gid = Some(group.parse().map_err(|_| unreadable())?);
             time_width = time_width.max(time);
             let padding = time_width - time;
             if name.len() < padding || name[..padding].iter().any(|&b| b != b' ') {
@@ -428,11 +539,56 @@ fn listing(stdout: &[u8], reader: Reader) -> Result<Vec<Member>, String> {
             size,
             device,
             mode: Some(mode),
+            mtime,
+            uid,
+            gid,
             note,
             ..Member::default()
         });
     }
     Ok(members)
+}
+
+/// The seconds since the epoch of a listing's date, `YYYY-MM-DD`, its year of
+/// any length and sign, and time, `HH:MM:SS` and a fraction, dropped, in UTC.
+fn date_seconds(date: &[u8], time: &[u8]) -> Option<i128> {
+    let (negative, date) = match date.strip_prefix(b"-") {
+        Some(rest) => (true, rest),
+        None => (false, date),
+    };
+    let numbers = |text: &[u8], by: u8| -> Option<Vec<i128>> {
+        text.split(|b| *b == by)
+            .map(|part| std::str::from_utf8(part).ok()?.parse().ok())
+            .collect()
+    };
+    let [year, month, day] = numbers(date, b'-')?[..] else {
+        return None;
+    };
+    let time = time.split(|b| *b == b'.').next()?;
+    let [hour, minute, second] = numbers(time, b':')?[..] else {
+        return None;
+    };
+    // The civil calendar's days, each year beginning in March, so that a leap
+    // day is a year's last.
+    let year = if negative { -year } else { year } - i128::from(month <= 2);
+    let era = year.div_euclid(400);
+    let of_era = year.rem_euclid(400);
+    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + day_of_year - 719_468;
+    Some(days * 86_400 + hour * 3_600 + minute * 60 + second)
+}
+
+/// A number of seconds a listing shows in place of a date, floored.
+fn whole_seconds(text: &[u8]) -> Option<i128> {
+    let text = std::str::from_utf8(text).ok()?;
+    match text.split_once('.') {
+        None => text.parse().ok(),
+        Some((whole, fraction)) => {
+            let seconds: i128 = whole.parse().ok()?;
+            let down = whole.starts_with('-') && fraction.bytes().any(|b| b != b'0');
+            Some(seconds - i128::from(down))
+        }
+    }
 }
 
 /// The twelve permission bits a listing's mode column shows: its type
@@ -517,6 +673,18 @@ fn gnu_tar(dir: &Path) -> Result<Reading, String> {
     let output = run(list)?;
     let mut members = listing(&output.stdout, Reader::GnuTar)?;
 
+    let mut names = reader_command(Reader::GnuTar);
+    names
+        .args(["--full-time", "--quoting-style=escape", "-tvf", "case.tar"])
+        .current_dir(dir);
+    let named = run(names)?;
+    for (member, owner) in members
+        .iter_mut()
+        .zip(owners(&output.stdout, &named.stdout).unwrap_or_default())
+    {
+        member.owner = Some(owner);
+    }
+
     let data_file = dir.join("data");
     fs::write(&data_file, b"").map_err(|e| e.to_string())?;
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -569,14 +737,90 @@ fn gnu_tar(dir: &Path) -> Result<Reading, String> {
     })
 }
 
-/// bsdtar's reading: its verbose listing.
-fn bsdtar(dir: &Path) -> Result<Reading, String> {
+/// Each member's owner column from GNU tar's listing with names, `named`,
+/// its lines those of the listing with ids, `numeric`, but for that column
+/// and how wide it and the size are. `None` where they are not: GNU tar lists
+/// a name as it is, and one can hold a line end.
+fn owners(numeric: &[u8], named: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let lines = |text: &[u8]| -> Vec<Vec<u8>> {
+        text.split(|b| *b == b'\n')
+            .filter(|line| !line.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect()
+    };
+    let (numeric, named) = (lines(numeric), lines(named));
+    if numeric.len() != named.len() {
+        return None;
+    }
+    numeric
+        .iter()
+        .zip(&named)
+        .map(|(ids, names)| {
+            // The mode, the owner and the size; the line ends alike from
+            // there on.
+            let (columns, _) = split_listing(ids, 3)?;
+            let from = columns.iter().try_fold(0, |at, column| {
+                Some(at + find(&ids[at..], column)? + column.len())
+            })?;
+            let owner = names
+                .strip_suffix(&ids[from..])?
+                .strip_suffix(columns[2])?
+                .strip_prefix(columns[0])?
+                .strip_prefix(b" ")?;
+            let length = owner
+                .iter()
+                .rposition(|b| *b != b' ')
+                .map_or(0, |at| at + 1);
+            Some(owner[..length].to_vec())
+        })
+        .collect()
+}
+
+/// bsdtar's reading: its verbose listing, and what that does not show from
+/// `driver`, which calls the same libarchive.
+fn bsdtar(dir: &Path, driver: &Path) -> Result<Reading, String> {
     let mut list = reader_command(Reader::Bsdtar);
     list.args(["--numeric-owner", "-tvf", "case.tar"])
         .current_dir(dir);
     let output = run(list)?;
+    let mut members = listing(&output.stdout, Reader::Bsdtar)?;
+
+    let mut read = command(driver);
+    read.arg("case.tar").current_dir(dir);
+    let read = run(read)?;
+    let text = String::from_utf8(read.stdout).map_err(|e| e.to_string())?;
+    let lines: Vec<&str> = text.lines().collect();
+    let ([_, rows @ .., "end"], true) = (&lines[..], read.status.success()) else {
+        return Err(format!("the libarchive driver failed: {}", read.status));
+    };
+    if rows.len() != members.len() {
+        return Err(format!(
+            "bsdtar lists {} members, and libarchive reads {}",
+            members.len(),
+            rows.len()
+        ));
+    }
+    for (member, row) in members.iter_mut().zip(rows) {
+        let fields: Vec<&str> = row.split('\t').collect();
+        let ["member", mtime, atime, ctime, uid, gid, uname, gname, data] = fields[..] else {
+            return Err(format!("the libarchive driver's line `{row}`"));
+        };
+        let number = |s: &str| s.parse::<i128>().map_err(|e| format!("`{row}`: {e}"));
+        member.mtime = seconds(mtime)?;
+        member.atime = seconds(atime)?;
+        member.ctime = seconds(ctime)?;
+        member.uid = Some(number(uid)?);
+        member.gid = Some(number(gid)?);
+        member.uname = Some(unhex(uname)?);
+        member.gname = Some(unhex(gname)?);
+        member.data = match data {
+            "-" => None,
+            "failed" => Some(Data::Failed),
+            bytes => Some(Data::of(&unhex(bytes)?)),
+        };
+    }
     Ok(Reading {
-        members: listing(&output.stdout, Reader::Bsdtar)?,
+        members,
         warnings: warnings(&output.stderr),
         end: status(&output),
     })
@@ -653,6 +897,39 @@ mod tests {
     }
 
     #[test]
+    fn listed_times_are_read_as_seconds() {
+        for (date, time, seconds) in [
+            (&b"1970-01-01"[..], &b"00:00:00"[..], 0),
+            (b"2026-11-29", b"12:34:56.789", 1_795_955_696),
+            (b"1969-12-31", b"23:59:59", -1),
+            (b"2000-02-29", b"00:00:00", 951_782_400),
+            (b"0000-01-01", b"00:00:00", -62_167_219_200),
+            (b"-0001-12-31", b"23:59:59", -62_167_219_201),
+            (b"12345-01-01", b"00:00:00", 327_403_382_400),
+        ] {
+            assert_eq!(date_seconds(date, time), Some(seconds));
+        }
+        assert_eq!(date_seconds(b"1970-01", b"00:00:00"), None);
+        for (text, seconds) in [("5", 5), ("-5", -5), ("-5.5", -6), ("5.5", 5), ("-5.0", -5)] {
+            assert_eq!(whole_seconds(text.as_bytes()), Some(seconds));
+        }
+        assert_eq!(whole_seconds(b"x"), None);
+    }
+
+    #[test]
+    fn owners_are_read_from_a_listing_with_names() {
+        let numeric = b"-rw-r--r-- 0/0               2 1970-01-01 00:00:00 a\n\
+            -rw-r--r-- 1000/1000 123456789 1970-01-01 00:00:00 b c\n";
+        let named = b"-rw-r--r-- root/root         2 1970-01-01 00:00:00 a\n\
+            -rw-r--r-- some one/1000 123456789 1970-01-01 00:00:00 b c\n";
+        assert_eq!(
+            owners(numeric, named).unwrap(),
+            [b"root/root".to_vec(), b"some one/1000".to_vec()]
+        );
+        assert_eq!(owners(numeric, b""), None);
+    }
+
+    #[test]
     fn listings_split_into_fields_and_a_name() {
         let gnu = b"hrw-r--r-- 0/0               0 1970-01-01 00:00:00 d/h link to d/f";
         let members = listing(gnu, Reader::GnuTar).unwrap();
@@ -672,6 +949,7 @@ mod tests {
         assert_eq!(members[0].size, Some(2));
         assert_eq!(members[1].path, b"after");
         assert_eq!(members[2].path, b" space");
+        assert_eq!(members[0].mtime, Some(i128::from(i64::MIN)));
         let label = b"Vrw-r--r-- 0/0               0 1970-01-01 00:00:00 VOLUME--Volume Header--";
         let members = listing(label, Reader::GnuTar).unwrap();
         assert_eq!(members[0].path, b"VOLUME");

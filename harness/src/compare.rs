@@ -25,12 +25,22 @@ pub struct Read {
     pub link: Vec<u8>,
     /// Its size.
     pub size: u64,
+    /// The size its archive declares for it.
+    pub declared: u64,
     /// A device's major and minor numbers.
     pub device: Option<(u32, u32)>,
     /// Its mode.
     pub mode: u32,
     /// Its modification time, in whole seconds, floored.
     pub mtime: i64,
+    /// Its modification time as Python holds a pax record's, where one of
+    /// its own or an applied global one states it: as a floating-point
+    /// number, floored.
+    pub float_mtime: Option<i128>,
+    /// Its access time, in whole seconds, floored.
+    pub atime: Option<i64>,
+    /// Its change time, in whole seconds, floored.
+    pub ctime: Option<i64>,
     /// Its owner's id.
     pub uid: u32,
     /// Its group's id.
@@ -50,6 +60,26 @@ pub struct Read {
     /// `SCHILY.acl.default`, `SCHILY.acl.ace`), from which bsdtar takes its
     /// mode.
     pub lists: bool,
+    /// Whether its pax records hold a `SCHILY.realsize` record, from which
+    /// bsdtar lists a GNU dumpdir's size.
+    pub real_size: bool,
+    /// Whether its header ends in star's trailer, under which Go reports
+    /// star's access and change times.
+    pub star: bool,
+    /// Whether its header has GNU's magic, under which bsdtar and Go report
+    /// the change time GNU's layout keeps at byte 357.
+    pub gnu: bool,
+    /// Whether GNU tar reads its header as a v7 one, and so lists its owner by
+    /// id alone.
+    pub v7: bool,
+}
+
+impl Read {
+    /// Whether its type has data. Go and Python report what a member of any
+    /// other declares as its size, and read none.
+    fn has_data(&self) -> bool {
+        !matches!(self.typeflag, b'1'..=b'6')
+    }
 }
 
 /// The `ErrorKind` variant's name, which a verdict states; for a sparse
@@ -65,6 +95,12 @@ pub fn kind_name(error: &ferrotape::Error) -> String {
         .next()
         .unwrap_or_default()
         .to_owned()
+}
+
+/// A pax record's time as a floating-point number, floored.
+fn float(record: &[u8]) -> Option<i128> {
+    let time = std::str::from_utf8(record).ok()?.parse::<f64>().ok()?;
+    Some(time.floor() as i128)
 }
 
 /// Reads `archive` in one setting, as a program would: each member and its
@@ -93,10 +129,17 @@ pub fn read(archive: &[u8], level: Level, mode: Mode) -> (Vec<Read>, Verdict) {
     // each sparse member's data as stored.
     let mut regions = opened();
     let mut members = Vec::new();
+    // The time the global headers so far state, where they are applied.
+    let mut global_mtime = None;
     loop {
         match reader.next_entry() {
             Ok(None) => break,
             Ok(Some(entry)) => {
+                if matches!(mode, GlobalHeaders::Apply)
+                    && let Some(record) = entry.global().get(b"mtime")
+                {
+                    global_mtime = float(record);
+                }
                 // One byte past the size, which no member's data reaches, so
                 // data that runs on shows as a difference rather than
                 // filling memory.
@@ -117,9 +160,16 @@ pub fn read(archive: &[u8], level: Level, mode: Mode) -> (Vec<Read>, Verdict) {
                     path: entry.path().to_vec(),
                     link: entry.link_target().to_vec(),
                     size: entry.size(),
+                    declared: entry.declared_size(),
                     device: entry.device(),
                     mode: entry.mode(),
                     mtime: entry.mtime().secs(),
+                    float_mtime: entry
+                        .pax_records()
+                        .get(b"mtime")
+                        .map_or(global_mtime, float),
+                    atime: entry.atime().map(|time| time.secs()),
+                    ctime: entry.ctime().map(|time| time.secs()),
                     uid: entry.uid(),
                     gid: entry.gid(),
                     uname: entry.uname().to_vec(),
@@ -133,6 +183,12 @@ pub fn read(archive: &[u8], level: Level, mode: Mode) -> (Vec<Read>, Verdict) {
                     ]
                     .iter()
                     .any(|keyword| entry.pax_records().get(keyword).is_some()),
+                    real_size: entry.pax_records().get(b"SCHILY.realsize").is_some(),
+                    star: entry.header_block()[257..263] == *b"ustar\0"
+                        && entry.header_block()[508..] == *b"tar\0",
+                    gnu: entry.header_block()[257..263] == *b"ustar ",
+                    v7: entry.header_block()[257..263] != *b"ustar\0"
+                        && entry.header_block()[257..265] != *b"ustar  \0",
                 });
                 if let Some(error) = failed {
                     let verdict = match error.downcast::<ferrotape::Error>() {
@@ -173,18 +229,18 @@ fn place(map: &ferrotape::Sparse, mut stored: impl std::io::Read) -> Vec<u8> {
     file
 }
 
-/// Whether two paths name one member. Python drops a directory's trailing
-/// slash from its name, and extracts the same directory, so a trailing slash
-/// is not compared.
-fn same_path(ours: &[u8], theirs: &[u8]) -> bool {
-    let trim = |p: &[u8]| -> Vec<u8> {
-        let mut p = p.to_vec();
-        while p.last() == Some(&b'/') {
-            p.pop();
-        }
-        p
+/// Whether `theirs`, the path `reader` reports, names the member `ours`
+/// does. Python drops a directory's trailing slashes from its name, and
+/// extracts the same directory.
+fn same_path(reader: Reader, ours: &[u8], theirs: &[u8]) -> bool {
+    if reader != Reader::Python {
+        return ours == theirs;
+    }
+    let trim = |path: &[u8]| -> Vec<u8> {
+        let end = path.iter().rposition(|b| *b != b'/').map_or(0, |at| at + 1);
+        path[..end].to_vec()
     };
-    trim(ours) == trim(theirs)
+    ours == theirs || (ours.ends_with(b"/") && trim(ours) == theirs)
 }
 
 /// The kind a listing's mode column shows, as the reader extracts it. GNU tar
@@ -225,17 +281,28 @@ pub struct Difference {
     /// What differs: `members` where the member lists do not name the same
     /// members in the same order, or ferrotape lists members past those a
     /// reader listed before it failed, and otherwise the field (`link
-    /// target`, `data`, `kind`, `device`, `mode`, `uid`, `gid`, `uname`,
-    /// `gname`, `mtime`), or `stored data`, where a sparse member's stored data
-    /// is not its file's.
+    /// target`, `size`, `data`, `kind`, `device`, `mode`, `uid`, `gid`,
+    /// `owner`, `uname`, `gname`, `mtime`, `atime`, `ctime`), or `stored
+    /// data`, where a sparse member's stored data is not its file's.
     pub what: &'static str,
     /// The member, and each side's value, as a message.
     pub detail: String,
     /// Whether the documentation states the difference, so that a check
-    /// passes over it: bsdtar's mode for a member carrying a list's text,
-    /// which bsdtar takes from the lists and ferrotape from the header. A
-    /// case that shows one is still read otherwise
-    /// ([`undisputed`] counts it).
+    /// passes over it. It states five:
+    ///
+    /// - bsdtar's mode for a member carrying a list's text, which bsdtar
+    ///   takes from the lists and ferrotape from the header
+    /// - bsdtar's size for a GNU dumpdir with a `SCHILY.realsize` record,
+    ///   which bsdtar lists and ferrotape does not read
+    /// - Go's access and change times under star's trailer, which Go reads
+    ///   from the header and ferrotape from pax records alone
+    /// - bsdtar's and Go's change time under GNU's magic, which they read from
+    ///   the header and ferrotape from pax records alone
+    /// - Python's modification time from a pax record, which Python holds as
+    ///   a floating-point number and ferrotape exactly
+    ///
+    /// A case that shows one is still read otherwise ([`undisputed`] counts
+    /// it).
     pub stated: bool,
 }
 
@@ -277,7 +344,7 @@ pub fn differences(ours: &[Read], reader: Reader, reading: &Reading) -> Vec<Diff
         || ours
             .iter()
             .zip(&theirs)
-            .any(|(a, b)| !same_path(&a.path, &b.path))
+            .any(|(a, b)| !same_path(reader, &a.path, &b.path))
     {
         let mine: Vec<String> = ours.iter().map(|m| crate::value::render(&m.path)).collect();
         let then = if failed { " and a failure" } else { "" };
@@ -317,6 +384,16 @@ pub fn differences(ours: &[Read], reader: Reader, reading: &Reading) -> Vec<Diff
                 crate::value::render(b.link.as_deref().unwrap_or_default()),
                 false,
             );
+        }
+        if let Some(size) = b.size {
+            let ours = match reader {
+                Reader::Go | Reader::Python if !a.has_data() => a.declared,
+                _ => a.size,
+            };
+            if size != i128::from(ours) {
+                let stated = reader == Reader::Bsdtar && a.typeflag == b'D' && a.real_size;
+                differ("size", ours.to_string(), size.to_string(), stated);
+            }
         }
         if let Some(data) = &b.data
             && !data.matches(&a.data)
@@ -384,6 +461,23 @@ pub fn differences(ours: &[Read], reader: Reader, reading: &Reading) -> Vec<Diff
         {
             differ("gid", a.gid.to_string(), gid.to_string(), false);
         }
+        // GNU tar shows an id in place of a name that is empty, and of any
+        // name under a v7 header, whatever a pax record states.
+        if let Some(owner) = &b.owner {
+            let named = |name: &[u8], id: u32| match name {
+                name if name.is_empty() || a.v7 => id.to_string().into_bytes(),
+                name => name.to_vec(),
+            };
+            let ours = [named(&a.uname, a.uid), named(&a.gname, a.gid)].join(&b'/');
+            if *owner != ours {
+                differ(
+                    "owner",
+                    crate::value::render(&ours),
+                    crate::value::render(owner),
+                    false,
+                );
+            }
+        }
         if let Some(uname) = &b.uname
             && *uname != a.uname
         {
@@ -407,7 +501,23 @@ pub fn differences(ours: &[Read], reader: Reader, reading: &Reading) -> Vec<Diff
         if let Some(mtime) = b.mtime
             && mtime != i128::from(a.mtime)
         {
-            differ("mtime", a.mtime.to_string(), mtime.to_string(), false);
+            let stated = reader == Reader::Python && a.float_mtime == Some(mtime);
+            differ("mtime", a.mtime.to_string(), mtime.to_string(), stated);
+        }
+        // bsdtar and Go report these times, so that one they report none for
+        // is one they read none for. GNU tar's listing and Python do not.
+        if matches!(reader, Reader::Bsdtar | Reader::Go) {
+            for (what, ours, theirs) in [("atime", a.atime, b.atime), ("ctime", a.ctime, b.ctime)] {
+                let ours = ours.map(i128::from);
+                if ours != theirs {
+                    let shown = |time: Option<i128>| {
+                        time.map_or_else(|| "none".to_owned(), |time| time.to_string())
+                    };
+                    let stated = ours.is_none()
+                        && (reader == Reader::Go && a.star || what == "ctime" && a.gnu);
+                    differ(what, shown(ours), shown(theirs), stated);
+                }
+            }
         }
     }
     out
@@ -533,6 +643,259 @@ mod tests {
     }
 
     const A: &str = "member type=0 path=a size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=\"\"";
+
+    /// What differs between ferrotape's members of `archive` and `reader`'s
+    /// reading, and whether each is stated.
+    fn found(archive: &[&str], reader: Reader, reading: &[&str]) -> Vec<(&'static str, bool)> {
+        let archive = Archive::parse(archive).unwrap().build();
+        let (ours, verdict) = read(&archive, Level::Compatible, Mode::Refuse);
+        assert_eq!(verdict, Verdict::Read);
+        differences(&ours, reader, &go(reading))
+            .iter()
+            .map(|difference| (difference.what, difference.stated))
+            .collect()
+    }
+
+    const FILE: &[&str] = &["header name=a", "data \"hello\\n\"", "end"];
+
+    #[test]
+    fn sizes_are_compared_for_every_reader() {
+        for (reader, member) in [
+            (Reader::GnuTar, "member listed=- path=a size="),
+            (Reader::Bsdtar, "member listed=- path=a size="),
+            (Reader::Python, "member type=0 path=a size="),
+            (Reader::Go, "member type=0 path=a size="),
+        ] {
+            let reading = |size: u64| {
+                let end = match reader {
+                    Reader::GnuTar | Reader::Bsdtar => "exit 0",
+                    _ => "ok",
+                };
+                found(FILE, reader, &[&format!("{member}{size}"), end])
+            };
+            assert_eq!(reading(6), []);
+            assert_eq!(reading(5), [("size", false)]);
+        }
+        // Go and Python report what a member with no data declares.
+        let link = &["header name=l typeflag=2 linkname=t size=1024", "end"];
+        for reader in [Reader::Python, Reader::Go] {
+            let says = |size: u64| {
+                let member = format!("member type=2 path=l link=t size={size}");
+                found(link, reader, &[&member, "ok"])
+            };
+            assert_eq!(says(1024), []);
+            assert_eq!(says(0), [("size", false)]);
+        }
+        let listed = "member listed=l path=l link=t size=0";
+        assert_eq!(found(link, Reader::GnuTar, &[listed, "exit 0"]), []);
+    }
+
+    #[test]
+    fn a_trailing_slash_is_passed_over_for_python_s_directories_alone() {
+        let directory = &["header name=d/ typeflag=5", "end"];
+        assert_eq!(
+            found(directory, Reader::Python, &["member type=5 path=d", "ok"]),
+            []
+        );
+        for (reader, end) in [
+            (Reader::GnuTar, "exit 0"),
+            (Reader::Bsdtar, "exit 0"),
+            (Reader::Go, "ok"),
+        ] {
+            assert_eq!(found(directory, reader, &["member path=d/", end]), []);
+            for path in ["d", "d//"] {
+                let member = format!("member path={path}");
+                assert_eq!(
+                    found(directory, reader, &[&member, end]),
+                    [("members", false)]
+                );
+            }
+        }
+        // Python drops slashes from a directory's name, and adds none.
+        assert_eq!(
+            found(FILE, Reader::Python, &["member type=0 path=a/", "ok"]),
+            [("members", false)]
+        );
+    }
+
+    #[test]
+    fn owners_and_times_are_compared_for_every_reader() {
+        let archive = &[
+            "pax atime=7 ctime=8",
+            "header name=a uid=1 gid=2 uname=u gname=\"\" mtime=9",
+            "end",
+        ];
+        assert_eq!(
+            found(
+                archive,
+                Reader::GnuTar,
+                &[
+                    "member listed=- path=a size=0 mtime=9 uid=1 gid=2 owner=u/2",
+                    "exit 0"
+                ],
+            ),
+            []
+        );
+        assert_eq!(
+            found(
+                archive,
+                Reader::GnuTar,
+                &[
+                    "member listed=- path=a size=0 mtime=8 uid=2 gid=1 owner=u/g",
+                    "exit 0"
+                ],
+            ),
+            [
+                ("uid", false),
+                ("gid", false),
+                ("owner", false),
+                ("mtime", false)
+            ]
+        );
+        let bsdtar = |times: &str| {
+            let member = format!(
+                "member listed=- path=a size=0 mtime=9 {times} uid=1 gid=2 uname=u gname=\"\""
+            );
+            found(archive, Reader::Bsdtar, &[&member, "exit 0"])
+        };
+        assert_eq!(bsdtar("atime=7 ctime=8"), []);
+        assert_eq!(bsdtar("atime=6"), [("atime", false), ("ctime", false)]);
+    }
+
+    #[test]
+    fn gnu_tar_lists_a_v7_header_s_owner_by_id() {
+        let v7 = &[
+            "pax uname=u gname=g",
+            "header name=a uid=1 gid=2 magic=v7",
+            "end",
+        ];
+        for (owner, differs) in [("1/2", &[][..]), ("u/g", &[("owner", false)])] {
+            let member = format!("member listed=- path=a size=0 uid=1 gid=2 owner={owner}");
+            assert_eq!(found(v7, Reader::GnuTar, &[&member, "exit 0"]), differs);
+        }
+    }
+
+    #[test]
+    fn the_stated_differences_are_passed_over_and_no_others() {
+        let dumpdir = &[
+            "pax SCHILY.realsize=1024",
+            "header name=d/ typeflag=D magic=gnu size=6",
+            "data \"Ya\\0\\0\\0\\0\"",
+            "end",
+        ];
+        for (reader, size, stated) in [(Reader::Bsdtar, 1024, true), (Reader::GnuTar, 1024, false)]
+        {
+            let member = format!("member listed=d path=d/ size={size}");
+            assert_eq!(
+                found(dumpdir, reader, &[&member, "exit 0"]),
+                [("size", stated)]
+            );
+        }
+        let star = &[
+            "header name=a @476=\"00000001750 \" @488=\"00000003720 \" @508=\"tar\\0\"",
+            "end",
+        ];
+        let member = "member type=0 path=a size=0 atime=1000 ctime=2000";
+        assert_eq!(
+            found(star, Reader::Go, &[member, "ok"]),
+            [("atime", true), ("ctime", true)]
+        );
+        let gnu = &["header name=a magic=gnu @357=\"00000001750\\0\"", "end"];
+        for (reader, member, end) in [
+            (Reader::Go, "member type=0 path=a size=0", "ok"),
+            (Reader::Bsdtar, "member listed=- path=a size=0", "exit 0"),
+        ] {
+            let with = |times: &str| found(gnu, reader, &[&format!("{member} {times}"), end]);
+            assert_eq!(with("ctime=1000"), [("ctime", true)]);
+            assert_eq!(with("atime=1000"), [("atime", false)]);
+        }
+        // Python rounds a pax record's time, and not a header's.
+        for (archive, stated) in [
+            (
+                &["pax mtime=9007199254740993", "header name=a", "end"],
+                true,
+            ),
+            (
+                &[
+                    "data \"\"",
+                    "header name=a mtime=base256:9007199254740993",
+                    "end",
+                ],
+                false,
+            ),
+        ] {
+            let member = "member type=0 path=a size=0 mtime=9007199254740992";
+            assert_eq!(
+                found(archive, Reader::Python, &[member, "ok"]),
+                [("mtime", stated)]
+            );
+        }
+        // A global record's time, where it is applied, for each member after
+        // it, until the next or the member's own.
+        let archive = Archive::parse(&[
+            "global mtime=9007199254740993",
+            "header name=a",
+            "header name=b",
+            "pax mtime=5",
+            "header name=c",
+            "end",
+        ])
+        .unwrap()
+        .build();
+        for (mode, stated) in [
+            (
+                Mode::Apply,
+                [
+                    Some(9_007_199_254_740_992),
+                    Some(9_007_199_254_740_992),
+                    Some(5),
+                ],
+            ),
+            (Mode::Defer, [None, None, Some(5)]),
+        ] {
+            let (ours, verdict) = read(&archive, Level::Compatible, mode);
+            assert_eq!(verdict, Verdict::Read);
+            let times: Vec<_> = ours.iter().map(|member| member.float_mtime).collect();
+            assert_eq!(times, stated);
+        }
+        let plain = &["header name=a", "end"];
+        assert_eq!(
+            found(plain, Reader::Go, &[member, "ok"]),
+            [("atime", false), ("ctime", false)]
+        );
+    }
+
+    #[test]
+    fn stored_data_that_is_not_the_file_s_is_a_difference() {
+        let archive = &[
+            "pax GNU.sparse.size=1024 GNU.sparse.numblocks=1 GNU.sparse.name=sp GNU.sparse.map=512,512",
+            "header name=sp size=512",
+            "data \"S\"*512",
+            "end",
+        ];
+        let archive = Archive::parse(archive).unwrap().build();
+        let (mut ours, verdict) = read(&archive, Level::Compatible, Mode::Refuse);
+        assert_eq!(verdict, Verdict::Read);
+        let file = [[0; 512], [b'S'; 512]].concat();
+        assert_eq!(ours[0].data, file);
+        assert_eq!(ours[0].placed.as_ref(), Some(&file));
+        let reading = go(&["member type=0 path=sp size=1024", "ok"]);
+        assert!(differences(&ours, Reader::Go, &reading).is_empty());
+        // Stored data ending early, as `stored_data` would deliver it.
+        ours[0].placed = Some(file[..700].to_vec());
+        let found = differences(&ours, Reader::Go, &reading);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].what, found[0].stated), ("stored data", false));
+    }
+
+    #[test]
+    fn data_a_reader_fails_to_read_is_a_difference() {
+        let member = "member listed=- path=a size=6 data=failed";
+        assert_eq!(
+            found(FILE, Reader::Bsdtar, &[member, "exit 1"]),
+            [("data", false)]
+        );
+    }
 
     #[test]
     fn a_reader_failing_after_members_is_compared_by_what_it_listed() {

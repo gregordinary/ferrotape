@@ -18,8 +18,8 @@ apply: refused Sparse(Global) at 1024
 defer: read
 
 [gnu-tar 1.35]
-member listed=- path=other size=2048 mode=0o644 data="\0"*1024"S"*512"\0"*512
-member listed=- path=other size=6 mode=0o644 data="hello\n"
+member listed=- path=other size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1024"S"*512"\0"*512
+member listed=- path=other size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]

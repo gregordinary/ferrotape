@@ -1,0 +1,33 @@
+[statement]
+A POSIX prefix ending in `/`. GNU tar, Python and Go join it to the name with
+a `/` of their own, and bsdtar adds none, so they name the member
+differently. Refused.
+
+[archive]
+header name=b prefix=a/
+data "hello\n"
+header name=tail
+end
+
+[verdict]
+all: refused PrefixSlash at 0
+
+[gnu-tar 1.35]
+member listed=- path=a//b size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
+member listed=- path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=a/b size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+member listed=- path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+exit 0
+
+[python 3.12.3]
+member type=0 path=a//b size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+member type=0 path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+ok
+
+[go 1.27.0]
+member type=0 path=a//b size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+member type=0 path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+ok

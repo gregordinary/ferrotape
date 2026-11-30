@@ -13,13 +13,13 @@ end
 all: refused PaxFraming at 0
 
 [gnu-tar 1.35]
-member listed=- path=after size=6 mode=0o644 data="hello\n"
+member listed=- path=after size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 warning "tar: Malformed extended header: missing newline"
 warning "tar: Exiting with failure status due to previous errors"
 exit 2
 
 [bsdtar 3.8.11]
-member listed=- path=after size=6 mode=0o644
+member listed=- path=after size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 warning "bsdtar: Malformed pax attributes"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1

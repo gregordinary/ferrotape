@@ -18,17 +18,17 @@ strict: refused SizeWithoutData at 0
 compatible: read
 
 [gnu-tar 1.35]
-member listed=c path=t3 device=0,0 mode=0o644
-member listed=- path=s31 size=0 mode=0o644 data=""
-member listed=- path=s32 size=0 mode=0o644 data=""
-member listed=- path=tail size=6 mode=0o644 data="hello\n"
+member listed=c path=t3 device=0,0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=s31 size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
+member listed=- path=s32 size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=c path=t3 device=0,0 mode=0o644
-member listed=- path=s31 size=0 mode=0o644
-member listed=- path=s32 size=0 mode=0o644
-member listed=- path=tail size=6 mode=0o644
+member listed=c path=t3 device=0,0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root
+member listed=- path=s31 size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=s32 size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 exit 0
 
 [python 3.12.3]

@@ -8,7 +8,7 @@
 #       Debian and Ubuntu), and without the compression and cryptography
 #       libraries, which a tar listing does not use, so the build does not
 #       vary with what the host has installed. Fails where the built bsdtar
-#       does not report libacl. PREFIX/bin/bsdtar.
+#       does not report libacl. PREFIX/bin/bsdtar, and its library beside it.
 #   readers.sh install gnu-tar VERSION SHA256 PREFIX
 #       GNU tar, built from GNU's release tarball. PREFIX/bin/tar.
 #   readers.sh install go VERSION SHA256 PREFIX

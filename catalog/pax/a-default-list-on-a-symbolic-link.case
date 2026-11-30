@@ -16,13 +16,13 @@ end
 all: refused DefaultAclWithoutDirectory at 1024
 
 [gnu-tar 1.35]
-member listed=l path=l link=after size=0 mode=0o777
-member listed=- path=after size=1 mode=0o644 data="y"
+member listed=l path=l link=after size=0 mode=0o777 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=after size=1 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="y"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=l path=l link=after size=0 mode=0o0
-member listed=- path=after size=1 mode=0o644
+member listed=l path=l link=after size=0 mode=0o0 mtime=0 uid=0 gid=0 uname=root gname=root
+member listed=- path=after size=1 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="y"
 exit 0
 
 [python 3.12.3]

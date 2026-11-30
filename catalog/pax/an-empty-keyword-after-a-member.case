@@ -18,16 +18,16 @@ end
 all: refused PaxFraming at 1024
 
 [gnu-tar 1.35]
-member listed=- path=one size=2 mode=0o644 data="1\n"
-member listed=- path=two size=2 mode=0o644 data="2\n"
-member listed=- path=three size=2 mode=0o644 data="3\n"
+member listed=- path=one size=2 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="1\n"
+member listed=- path=two size=2 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="2\n"
+member listed=- path=three size=2 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="3\n"
 warning "tar: Ignoring unknown extended header keyword ''"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=one size=2 mode=0o644
-member listed=- path=two size=2 mode=0o644
-member listed=- path=three size=2 mode=0o644
+member listed=- path=one size=2 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="1\n"
+member listed=- path=two size=2 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="2\n"
+member listed=- path=three size=2 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="3\n"
 warning "bsdtar: Ignoring malformed pax attributes: empty name found"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1

@@ -14,13 +14,13 @@ end
 all: refused DirectoryWithRecord at 1024
 
 [gnu-tar 1.35]
-member listed=C path="d\xc3\xa9/" size=0 mode=0o644
-member listed=- path=tail size=6 mode=0o644 data="hello\n"
+member listed=C path="d\xc3\xa9/" size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path="d\xc3\xa9/" size=0 mode=0o644
-member listed=- path=tail size=6 mode=0o644
+member listed=- path="d\xc3\xa9/" size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 warning "bsdtar: Pathname can't be converted from UTF-8 to current locale"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1

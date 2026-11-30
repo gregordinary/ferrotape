@@ -16,15 +16,15 @@ end
 all: refused Checksum at 1024
 
 [gnu-tar 1.35]
-member listed=- path=first size=2 mode=0o644 data="1\n"
-member listed=- path=hidden-setuid size=0 mode=0o4755 data=""
+member listed=- path=first size=2 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="1\n"
+member listed=- path=hidden-setuid size=0 mode=0o4755 mtime=0 uid=0 gid=0 owner=root/root data=""
 warning "tar: Skipping to next header"
 warning "tar: Exiting with failure status due to previous errors"
 exit 2
 
 [bsdtar 3.8.11]
-member listed=- path=first size=2 mode=0o644
-member listed=- path=hidden-setuid size=0 mode=0o4755
+member listed=- path=first size=2 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="1\n"
+member listed=- path=hidden-setuid size=0 mode=0o4755 mtime=0 uid=0 gid=0 uname=root gname=root data=""
 warning "bsdtar: Damaged tar archive (bad header checksum)"
 warning "bsdtar: Retrying..."
 exit 0

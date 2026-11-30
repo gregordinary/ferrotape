@@ -12,15 +12,15 @@ end
 all: refused HeaderField at 0
 
 [gnu-tar 1.35]
-member listed=- path=f size=0 mode=0o7777 data=""
-member listed=- path=tail size=0 mode=0o644 data=""
+member listed=- path=f size=0 mode=0o7777 mtime=0 uid=0 gid=0 owner=root/root data=""
+member listed=- path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=""
 warning "tar: Blanks in header where numeric mode_t value expected"
 warning "tar: Exiting with failure status due to previous errors"
 exit 2
 
 [bsdtar 3.8.11]
-member listed=- path=f size=0 mode=0o0
-member listed=- path=tail size=0 mode=0o644
+member listed=- path=f size=0 mode=0o0 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=tail size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
 exit 0
 
 [python 3.12.3]

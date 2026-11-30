@@ -15,8 +15,8 @@ end
 all: refused HeaderField at 0
 
 [gnu-tar 1.35]
-member listed=- path=odd size=6 mode=0o644 data="hello\n"
-member listed=- path=tail size=5 mode=0o644 data="tail\n"
+member listed=- path=odd size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
+member listed=- path=tail size=5 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="tail\n"
 exit 0
 
 [bsdtar 3.8.11]

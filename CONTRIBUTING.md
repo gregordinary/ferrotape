@@ -55,10 +55,10 @@ The library has no dependencies. The fuzzing harness in `fuzz/` has its own
 (see "Fuzzing").
 
 `cargo test --workspace` also checks the case catalog, and needs no
-reference reader installed. Recording a case's readings, or checking that
-the readers still give the recorded ones, needs GNU tar, bsdtar, Python and
-Go at the pinned versions. The catalog's README names each version and build,
-and shows how to install them:
+reference reader installed. Recording a case's readings needs GNU tar,
+bsdtar, Python and Go at the pinned versions, and a C compiler. So does
+checking that the readers still give the recorded ones. The catalog's README
+names each version and build, and shows how to install them:
 
 ```sh
 cargo run -p ferrotape-harness -- record catalog/pax/a-new-rule.case

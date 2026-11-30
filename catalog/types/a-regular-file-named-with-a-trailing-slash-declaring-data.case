@@ -14,13 +14,13 @@ end
 all: refused DirectoryWithData at 0
 
 [gnu-tar 1.35]
-member listed=d path=d3/ size=5 mode=0o644
-member listed=- path=after size=6 mode=0o644 data="hello\n"
+member listed=d path=d3/ size=5 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=after size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=d path=d3/ size=5 mode=0o644
-member listed=- path=after size=6 mode=0o644
+member listed=d path=d3/ size=5 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root
+member listed=- path=after size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 warning "bsdtar: Damaged tar archive (bad header checksum)"
 warning "bsdtar: Retrying..."
 exit 0

@@ -14,14 +14,14 @@ end
 all: refused DirectoryWithRecord at 1024
 
 [gnu-tar 1.35]
-member listed=d path=d/ size=0 mode=0o644
-member listed=- path=a size=1 mode=0o644 data="x"
+member listed=d path=d/ size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=a size=1 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="x"
 warning "tar: Ignoring unknown extended header keyword 'LIBARCHIVE.creationtime'"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=d/ size=0 mode=0o644
-member listed=- path=a size=1 mode=0o644
+member listed=- path=d/ size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member listed=- path=a size=1 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="x"
 warning "bsdtar: Ignoring malformed pax creationtime"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1

@@ -14,13 +14,13 @@ end
 all: refused PaxValue at 0
 
 [gnu-tar 1.35]
-member listed=- path=plus size=5 mode=0o644 data="12345"
+member listed=- path=plus size=5 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="12345"
 warning "tar: Malformed extended header: invalid size=+5"
 warning "tar: Exiting with failure status due to previous errors"
 exit 2
 
 [bsdtar 3.8.11]
-member listed=- path=plus size=0 mode=0o644
+member listed=- path=plus size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
 warning "bsdtar: Damaged tar archive (bad header checksum)"
 warning "bsdtar: Retrying..."
 exit 0

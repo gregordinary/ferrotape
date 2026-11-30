@@ -22,12 +22,12 @@ end
 all: refused HolesRecord at 2048
 
 [gnu-tar 1.35]
-member listed=- path=t size=6 mode=0o644 data="hello\n"
-member listed=d path=d/ size=0 mode=0o644
-member listed=l path=s link=t size=0 mode=0o644
-member listed=h path=h link=t size=0 mode=0o644
-member listed=p path=p size=0 mode=0o644
-member listed=- path=tail size=6 mode=0o644 data="hello\n"
+member listed=- path=t size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
+member listed=d path=d/ size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=l path=s link=t size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=h path=h link=t size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=p path=p size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 warning "tar: Ignoring unknown extended header keyword 'SUN.holesdata'"
 warning "tar: Ignoring unknown extended header keyword 'SUN.holesdata'"
 warning "tar: Ignoring unknown extended header keyword 'SUN.holesdata'"
@@ -35,12 +35,12 @@ warning "tar: Ignoring unknown extended header keyword 'SUN.holesdata'"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=t size=6 mode=0o644
-member listed=d path=d/ size=0 mode=0o644
-member listed=l path=s link=t size=0 mode=0o644
-member listed=h path=h link=t size=0 mode=0o644
-member listed=p path=p size=0 mode=0o644
-member listed=- path=tail size=6 mode=0o644
+member listed=- path=t size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+member listed=d path=d/ size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root
+member listed=l path=s link=t size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root
+member listed=h path=h link=t size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root
+member listed=p path=p size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 exit 0
 
 [python 3.12.3]

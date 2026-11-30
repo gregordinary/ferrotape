@@ -17,7 +17,7 @@ apply: refused RepeatedMetadata at 1024
 defer: refused RepeatedMetadata at 1024
 
 [gnu-tar 1.35]
-member listed=- path=a size=6 mode=0o644 data="hello\n"
+member listed=- path=a size=6 mode=0o644 mtime=1000000 uid=7 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]

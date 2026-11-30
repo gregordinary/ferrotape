@@ -1146,8 +1146,9 @@ pub enum PaxFraming {
     NoNewline,
     /// The record holds no `=` between its keyword and its value.
     NoEquals,
-    /// The record's keyword holds a NUL. GNU tar and bsdtar end a keyword
-    /// there, and Go refuses the archive.
+    /// The record's keyword holds a NUL. GNU tar reports the record and reads
+    /// on, bsdtar ends the keyword at the NUL, Python keeps the byte, and Go
+    /// refuses the archive.
     KeywordNul,
     /// The record's keyword is empty. GNU tar and bsdtar read on past the
     /// record. Python ends the archive at its member, having listed the

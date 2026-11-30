@@ -17,7 +17,7 @@ compatible apply: read
 defer: read
 
 [gnu-tar 1.35]
-member listed=- path=a size=6 mode=0o644 data="hello\n"
+member listed=- path=a size=6 mode=0o644 mtime=0 uid=7 gid=4321 owner=guser/ggroup data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]

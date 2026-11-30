@@ -12,13 +12,13 @@ end
 all: refused EmptyName at 0
 
 [gnu-tar 1.35]
-member listed=- path="" size=0 mode=0o644
-member listed=- path=after size=6 mode=0o644 data="hello\n"
+member listed=- path="" size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=after size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 warning "tar: Substituting `.' for empty member name"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=after size=6 mode=0o644
+member listed=- path=after size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 warning "bsdtar: Archive entry has empty or unreadable filename ... skipping"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1

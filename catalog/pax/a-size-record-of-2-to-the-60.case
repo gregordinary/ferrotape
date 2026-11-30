@@ -16,7 +16,7 @@ end
 all: refused PaxValue at 0
 
 [gnu-tar 1.35]
-member listed=- path=f size=1152921504606846976 mode=0o644 data=2560:29b350b6e82bfea0
+member listed=- path=f size=1152921504606846976 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=2560:29b350b6e82bfea0
 warning "tar: Unexpected EOF in archive"
 warning "tar: Error is not recoverable: exiting now"
 exit 2

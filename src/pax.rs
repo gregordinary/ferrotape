@@ -974,8 +974,8 @@ fn split_record(rest: &[u8]) -> Result<(Record<'_>, &[u8]), PaxFraming> {
     let line = line.strip_suffix(b"\n").ok_or(PaxFraming::NoNewline)?;
     let field = split_once(line, b'=').ok_or(PaxFraming::NoEquals)?;
     let keyword = field.0;
-    // GNU tar and bsdtar read a keyword as a C string, ending at a NUL, and
-    // Go refuses the archive, so a NUL frames the record differently for each.
+    // bsdtar ends a keyword at a NUL, Python keeps the byte, GNU tar reports
+    // the record and reads on, and Go refuses the archive.
     if keyword.contains(&0) {
         return Err(PaxFraming::KeywordNul);
     }

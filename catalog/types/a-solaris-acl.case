@@ -16,12 +16,12 @@ end
 all: refused SolarisAcl at 0
 
 [gnu-tar 1.35]
-member listed=? path=tA size=1024 mode=0o644 data=1024:25344eb32bef7699 note="unknown file type 'A'"
-member listed=- path=tail size=6 mode=0o644 data="hello\n"
+member listed=? path=tA size=1024 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data=1024:25344eb32bef7699 note="unknown file type 'A'"
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=tail size=6 mode=0o644
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 warning "bsdtar: Malformed Solaris ACL attribute (invalid digit)"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1

@@ -16,8 +16,8 @@ apply: read
 defer: read
 
 [gnu-tar 1.35]
-member listed=l path=l link=gtarget size=0 mode=0o644
-member listed=- path=reg size=6 mode=0o644 data="hello\n"
+member listed=l path=l link=gtarget size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=reg size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 exit 0
 
 [bsdtar 3.8.11]

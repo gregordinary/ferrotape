@@ -5,9 +5,10 @@ Usage: python3 -I tarfile_reader.py ARCHIVE
 One line per member, its fields separated by tabs and every text field in
 hexadecimal: `member`, the typeflag, the path, the link target, the size,
 the device's major and minor numbers, the mode in decimal, the modification
-time in whole seconds (floored), the uid, the gid, the owner's name, the
-group's name, and the data, or `-` where tarfile gives none. Then `ok`, or
-`error` and the exception, in hexadecimal.
+time in whole seconds (floored), `-` for the access and change times, which
+tarfile does not read, the uid, the gid, the owner's name, the group's name,
+and the data, or `-` where tarfile gives none. Then `ok`, or `error` and the
+exception, in hexadecimal.
 
 A member's data is what `extractfile` returns, which is the member's own
 data for a regular file and for a typeflag tarfile does not know; it is not
@@ -43,6 +44,8 @@ def main():
                     str(member.devminor),
                     str(member.mode),
                     str(math.floor(member.mtime)),
+                    "-",
+                    "-",
                     str(member.uid),
                     str(member.gid),
                     text(member.uname),

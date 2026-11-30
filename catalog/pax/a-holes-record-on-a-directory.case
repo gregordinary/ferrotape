@@ -13,8 +13,8 @@ end
 all: refused HolesRecord at 1024
 
 [gnu-tar 1.35]
-member listed=d path=d/ size=0 mode=0o644
-member listed=- path=tail size=6 mode=0o644 data="hello\n"
+member listed=d path=d/ size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 warning "tar: Ignoring unknown extended header keyword 'SUN.holesdata'"
 exit 0
 

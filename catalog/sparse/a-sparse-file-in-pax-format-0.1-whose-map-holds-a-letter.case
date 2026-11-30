@@ -14,15 +14,15 @@ end
 all: refused Sparse(Number) at 1024
 
 [gnu-tar 1.35]
-member listed=- path=sp size=2048 mode=0o644 data="\0"*1024"SSSSS"
-member listed=- path=tail size=6 mode=0o644 data="hello\n"
+member listed=- path=sp size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1024"SSSSS"
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="hello\n"
 warning "tar: Malformed extended header: invalid GNU.sparse.map: unexpected delimiter x"
 warning "tar: Exiting with failure status due to previous errors"
 exit 2
 
 [bsdtar 3.8.11]
-member listed=- path=sp size=2048 mode=0o644
-member listed=- path=tail size=6 mode=0o644
+member listed=- path=sp size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="S"*512"\0"*1536
+member listed=- path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
 warning "bsdtar: Malformed sparse map data"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1

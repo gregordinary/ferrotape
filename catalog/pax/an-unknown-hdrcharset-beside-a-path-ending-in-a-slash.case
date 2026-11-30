@@ -13,12 +13,12 @@ end
 all: refused UnknownCharset at 0
 
 [gnu-tar 1.35]
-member listed=d path=pdir/ size=0 mode=0o644
+member listed=d path=pdir/ size=0 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root
 warning "tar: Ignoring unknown extended header keyword 'hdrcharset'"
 exit 0
 
 [bsdtar 3.8.11]
-member listed=- path=pdir/ size=0 mode=0o644
+member listed=- path=pdir/ size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
 warning "bsdtar: (null)"
 warning "bsdtar: Error exit delayed from previous errors"
 exit 1
