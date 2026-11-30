@@ -238,7 +238,7 @@ impl Member {
 #[derive(Debug)]
 struct Expand {
     regions: Vec<Region>,
-    /// The first region that does not end at or before `position`.
+    /// The first region that holds data past `position`.
     next: usize,
     position: u64,
     real_size: u64,
@@ -259,10 +259,12 @@ impl Expand {
     /// `stored`, its regions alone, the holes passed over. Asked twice
     /// without the position moving, it answers the same.
     fn next(&mut self, stored: bool) -> Piece {
+        // An empty region is passed over wherever it lies. One inside a hole
+        // is ahead of the position, with the data of later regions after it.
         while self
             .regions
             .get(self.next)
-            .is_some_and(|region| region.end() <= self.position)
+            .is_some_and(|region| region.length == 0 || region.end() <= self.position)
         {
             self.next = self.next.saturating_add(1);
         }

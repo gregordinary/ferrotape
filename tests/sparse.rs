@@ -95,21 +95,26 @@ fn padded(mut data: Vec<u8>) -> Vec<u8> {
 const REGIONS: [(u64, u64); 3] = [(1024, 512), (2560, 512), (4096, 0)];
 const REAL: u64 = 4096;
 
-/// The archive of an old GNU sparse member `sparse` of [`REGIONS`], then a
-/// member `after`.
-fn old_archive() -> Vec<u8> {
-    let data = stored(&REGIONS);
+/// The archive of an old GNU sparse member `sparse` of `regions`, at most
+/// four, then a member `after`.
+fn old_archive_of(regions: &[(u64, u64)], real_size: u64) -> Vec<u8> {
+    let data = stored(regions);
     Tar::new()
         .block(&old_header(
             "sparse",
-            &REGIONS,
-            REAL,
+            regions,
+            real_size,
             data.len() as u64,
             false,
         ))
         .body(&data)
         .file("after", b"tail")
         .finish()
+}
+
+/// [`old_archive_of`] [`REGIONS`].
+fn old_archive() -> Vec<u8> {
+    old_archive_of(&REGIONS, REAL)
 }
 
 /// The pax records of a member in format 1.0.
@@ -123,12 +128,12 @@ fn records10(name: &[u8], real_size: u64) -> Vec<u8> {
     ])
 }
 
-/// The archive of a format 1.0 member of [`REGIONS`] named `sparse`.
-fn archive10() -> Vec<u8> {
-    let mut body = padded(map10(&REGIONS));
-    body.extend(stored(&REGIONS));
+/// The archive of a format 1.0 member of `regions` named `sparse`.
+fn archive10_of(regions: &[(u64, u64)], real_size: u64) -> Vec<u8> {
+    let mut body = padded(map10(regions));
+    body.extend(stored(regions));
     Tar::new()
-        .pax(b'x', &records10(b"sparse", REAL))
+        .pax(b'x', &records10(b"sparse", real_size))
         .entry(
             Header::new("GNUSparseFile.0/sparse", b'0', body.len() as u64),
             &body,
@@ -137,42 +142,56 @@ fn archive10() -> Vec<u8> {
         .finish()
 }
 
-/// The archive of a format 0.1 member of [`REGIONS`].
-fn archive01() -> Vec<u8> {
-    let map: Vec<String> = REGIONS
+/// [`archive10_of`] [`REGIONS`].
+fn archive10() -> Vec<u8> {
+    archive10_of(&REGIONS, REAL)
+}
+
+/// The archive of a format 0.1 member of `regions`.
+fn archive01_of(regions: &[(u64, u64)], real_size: u64) -> Vec<u8> {
+    let map: Vec<String> = regions
         .iter()
         .flat_map(|(o, l)| [o.to_string(), l.to_string()])
         .collect();
     let map = map.join(",");
     let records = pax_records(&[
-        (b"GNU.sparse.size", REAL.to_string().as_bytes()),
+        (b"GNU.sparse.size", real_size.to_string().as_bytes()),
         (
             b"GNU.sparse.numblocks",
-            REGIONS.len().to_string().as_bytes(),
+            regions.len().to_string().as_bytes(),
         ),
         (b"GNU.sparse.name", b"sparse"),
         (b"GNU.sparse.map", map.as_bytes()),
     ]);
+    let data = stored(regions);
     Tar::new()
         .pax(b'x', &records)
         .entry(
-            Header::new("GNUSparseFile.0/sparse", b'0', 1024),
-            &stored(&REGIONS),
+            Header::new("GNUSparseFile.0/sparse", b'0', data.len() as u64),
+            &data,
         )
         .file("after", b"tail")
         .finish()
 }
 
-/// The archive of a format 0.0 member of [`REGIONS`].
-fn archive00() -> Vec<u8> {
+/// [`archive01_of`] [`REGIONS`].
+fn archive01() -> Vec<u8> {
+    archive01_of(&REGIONS, REAL)
+}
+
+/// The archive of a format 0.0 member of `regions`.
+fn archive00_of(regions: &[(u64, u64)], real_size: u64) -> Vec<u8> {
     let mut pairs: Vec<(Vec<u8>, Vec<u8>)> = vec![
-        (b"GNU.sparse.size".to_vec(), REAL.to_string().into_bytes()),
+        (
+            b"GNU.sparse.size".to_vec(),
+            real_size.to_string().into_bytes(),
+        ),
         (
             b"GNU.sparse.numblocks".to_vec(),
-            REGIONS.len().to_string().into_bytes(),
+            regions.len().to_string().into_bytes(),
         ),
     ];
-    for (offset, length) in REGIONS {
+    for (offset, length) in regions {
         pairs.push((
             b"GNU.sparse.offset".to_vec(),
             offset.to_string().into_bytes(),
@@ -186,22 +205,48 @@ fn archive00() -> Vec<u8> {
         .iter()
         .map(|(k, v)| (k.as_slice(), v.as_slice()))
         .collect();
+    let data = stored(regions);
     Tar::new()
         .pax(b'x', &pax_records(&borrowed))
-        .entry(Header::new("sparse", b'0', 1024), &stored(&REGIONS))
+        .entry(Header::new("sparse", b'0', data.len() as u64), &data)
         .file("after", b"tail")
         .finish()
 }
 
+/// [`archive00_of`] [`REGIONS`].
+fn archive00() -> Vec<u8> {
+    archive00_of(&REGIONS, REAL)
+}
+
 /// Reads the first member at `level`, its file through `data`, then the
-/// next member's path.
+/// next member's path. The member's stored data is held to its file.
 fn read_first(archive: &[u8], level: Level) -> Result<(Entry, Vec<u8>, Vec<u8>), ferrotape::Error> {
     let mut reader = Reader::new(archive).with_level(level);
     let entry = reader.next_entry()?.expect("a member");
     let data = read_whole(reader.data(), entry.size())
         .map_err(|e| e.downcast::<ferrotape::Error>().unwrap())?;
     let next = reader.next_entry()?.expect("a second member");
+    check_stored(archive, level, &data);
     Ok((entry, data, next.path().to_vec()))
+}
+
+/// Holds the first member's stored data to `file`, the file it stands for.
+/// The data is as long as the map says. Placed at the map's regions in a
+/// file of zeros, it is the file.
+fn check_stored(archive: &[u8], level: Level, file: &[u8]) {
+    let mut reader = Reader::new(archive).with_level(level);
+    let entry = reader.next_entry().unwrap().expect("a member");
+    let map = entry.sparse().expect("a sparse member");
+    let stored = read_whole(reader.stored_data(), map.stored_size()).unwrap();
+    assert_eq!(stored.len() as u64, map.stored_size(), "{map:?}");
+    let mut placed = vec![0u8; file.len()];
+    let mut rest = stored.as_slice();
+    for region in map.regions() {
+        let (bytes, after) = rest.split_at(region.length() as usize);
+        placed[region.offset() as usize..region.end() as usize].copy_from_slice(bytes);
+        rest = after;
+    }
+    assert!(rest.is_empty() && placed == file, "{map:?}");
 }
 
 fn regions(entry: &Entry) -> Vec<(u64, u64)> {
@@ -266,6 +311,40 @@ fn stored_data_is_the_regions_alone() {
         assert_eq!(data, stored(&REGIONS));
         assert_eq!(reader.next_entry().unwrap().unwrap().path(), b"after");
     }
+}
+
+/// A map with empty regions inside its holes: before the first region with
+/// data, and two between the first and the last.
+const EMPTY_IN_HOLES: [(u64, u64); 4] = [(100, 0), (512, 512), (1200, 0), (1536, 512)];
+
+#[test]
+fn an_empty_region_inside_a_hole_does_not_end_the_stored_data() {
+    let regions = &EMPTY_IN_HOLES;
+    let file = file(regions, 2048);
+    for (form, archive) in [
+        ("old GNU", old_archive_of(regions, 2048)),
+        ("0.0", archive00_of(regions, 2048)),
+        ("0.1", archive01_of(regions, 2048)),
+        ("1.0", archive10_of(regions, 2048)),
+    ] {
+        let mut reader = Reader::new(archive.as_slice()).with_level(Level::Compatible);
+        let entry = reader.next_entry().unwrap().unwrap();
+        // The extraction loop the crate documentation shows.
+        let mut extracted = vec![0u8; entry.size() as usize];
+        for region in entry.sparse().unwrap().regions() {
+            let mut bytes = Vec::new();
+            reader
+                .stored_data()
+                .take(region.length())
+                .read_to_end(&mut bytes)
+                .unwrap();
+            assert_eq!(bytes.len() as u64, region.length(), "{form} {region:?}");
+            extracted[region.offset() as usize..region.end() as usize].copy_from_slice(&bytes);
+        }
+        assert_eq!(extracted, file, "{form}");
+        assert_eq!(reader.next_entry().unwrap().unwrap().path(), b"after");
+    }
+    check_stored(&old_archive_of(regions, 2048), Level::Strict, &file);
 }
 
 #[test]
@@ -405,7 +484,10 @@ fn flaw10(map: &[u8], regions: &[(u64, u64)], real_size: u64) -> Option<SparseFl
         .file("after", b"tail")
         .finish();
     match read_first(&archive, Level::Compatible) {
-        Ok(_) => None,
+        Ok((_, data, _)) => {
+            assert_eq!(data, file(regions, real_size), "{regions:?}");
+            None
+        }
         Err(err) => match err.kind() {
             ErrorKind::Sparse(flaw) => Some(*flaw),
             other => panic!("{other:?}"),
@@ -415,7 +497,7 @@ fn flaw10(map: &[u8], regions: &[(u64, u64)], real_size: u64) -> Option<SparseFl
 
 #[test]
 fn a_map_is_read_only_in_the_shapes_every_reader_extracts_alike() {
-    let cases: [Shape; 14] = [
+    let cases: [Shape; 18] = [
         (&[(1024, 512), (2048, 0)], 2048, None),
         // Ending in data, with or without the empty region after it.
         (&[(1536, 512)], 2048, None),
@@ -423,6 +505,23 @@ fn a_map_is_read_only_in_the_shapes_every_reader_extracts_alike() {
         // An empty region where a region ends, and one at the start.
         (&[(0, 512), (512, 0), (1024, 512), (2048, 0)], 2048, None),
         (&[(0, 0), (1024, 512), (2048, 0)], 2048, None),
+        // An empty region inside a hole: between two with data, before the
+        // first, after the last, and several together.
+        (&[(0, 512), (700, 0), (1024, 512), (2048, 0)], 2048, None),
+        (&[(100, 0), (512, 512), (2048, 0)], 2048, None),
+        (&[(0, 512), (700, 0), (2048, 0)], 2048, None),
+        (
+            &[
+                (100, 0),
+                (100, 0),
+                (512, 512),
+                (1100, 0),
+                (1200, 0),
+                (1536, 512),
+            ],
+            2048,
+            None,
+        ),
         // An empty file, with an empty region or none.
         (&[(0, 0)], 0, None),
         (&[], 0, None),

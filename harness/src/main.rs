@@ -9,7 +9,9 @@
 //!     each reading that differs from the one recorded, other than those
 //!     FILE holds
 //! harness build CASE OUT
-//!     write a case's archive to OUT
+//!     write a case's archive to OUT; where CASE is a directory, the archive
+//!     of every case under it, into the directory OUT, each named for its
+//!     case
 //! harness read PATH...
 //!     read every case under PATH with ferrotape, and show its verdict in
 //!     each setting and, where it reads, how its members differ from each
@@ -549,7 +551,30 @@ fn build(args: &[String]) -> Result<bool, String> {
     let [case, out] = args else {
         return Err("usage: harness build CASE OUT".to_owned());
     };
-    let case = load(Path::new(case))?;
-    std::fs::write(out, case.archive.build()).map_err(|e| e.to_string())?;
+    let (case, out) = (Path::new(case), Path::new(out));
+    if !case.is_dir() {
+        write_archive(case, out)?;
+        return Ok(true);
+    }
+    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let files = case_files(case)?;
+    for file in &files {
+        // `pax/a-size-record.case` as `pax-a-size-record.tar`.
+        let name: Vec<String> = file
+            .strip_prefix(case)
+            .unwrap_or(file)
+            .with_extension("tar")
+            .iter()
+            .map(|part| part.to_string_lossy().into_owned())
+            .collect();
+        write_archive(file, &out.join(name.join("-")))?;
+    }
+    eprintln!("{} archives built in {}", files.len(), out.display());
     Ok(true)
+}
+
+/// Writes the archive of the case in `case` to `out`.
+fn write_archive(case: &Path, out: &Path) -> Result<(), String> {
+    let archive = load(case)?.archive.build();
+    std::fs::write(out, archive).map_err(|e| format!("{}: {e}", out.display()))
 }

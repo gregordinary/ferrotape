@@ -41,6 +41,10 @@ pub struct Read {
     pub gname: Vec<u8>,
     /// Its data.
     pub data: Vec<u8>,
+    /// For a sparse member, its data again from the stored data alone: each
+    /// region's bytes placed in a file of zeros. `None` for any other, and
+    /// where reading the data failed.
+    pub placed: Option<Vec<u8>>,
     /// Whether its pax records hold a list's text, POSIX.1e's access or
     /// default list or an NFSv4 list (`SCHILY.acl.access`,
     /// `SCHILY.acl.default`, `SCHILY.acl.ace`), from which bsdtar takes its
@@ -79,9 +83,15 @@ pub fn read(archive: &[u8], level: Level, mode: Mode) -> (Vec<Read>, Verdict) {
         kind: kind_name(error),
         offset: error.offset(),
     };
-    let mut reader = TarReader::new(archive)
-        .with_level(level)
-        .with_global_headers(mode);
+    let opened = || {
+        TarReader::new(archive)
+            .with_level(level)
+            .with_global_headers(mode)
+    };
+    let mut reader = opened();
+    // The same archive again, moved member by member beside the first, for
+    // each sparse member's data as stored.
+    let mut regions = opened();
     let mut members = Vec::new();
     loop {
         match reader.next_entry() {
@@ -96,6 +106,11 @@ pub fn read(archive: &[u8], level: Level, mode: Mode) -> (Vec<Read>, Verdict) {
                     .take(entry.size().saturating_add(1))
                     .read_to_end(&mut data)
                     .err();
+                let _ = regions.next_entry();
+                let placed = entry
+                    .sparse()
+                    .filter(|_| failed.is_none())
+                    .map(|map| place(map, regions.stored_data()));
                 members.push(Read {
                     kind: entry.kind(),
                     typeflag: entry.typeflag(),
@@ -110,6 +125,7 @@ pub fn read(archive: &[u8], level: Level, mode: Mode) -> (Vec<Read>, Verdict) {
                     uname: entry.uname().to_vec(),
                     gname: entry.gname().to_vec(),
                     data,
+                    placed,
                     lists: [
                         &b"SCHILY.acl.access"[..],
                         b"SCHILY.acl.default",
@@ -136,6 +152,25 @@ pub fn read(archive: &[u8], level: Level, mode: Mode) -> (Vec<Read>, Verdict) {
         Ok(()) => (members, Verdict::Read),
         Err(error) => (members, refused(&error)),
     }
+}
+
+/// The file `map` describes, from its stored data alone: each region's bytes
+/// at the region's offset, and zeros elsewhere. Shorter where the stored data
+/// is.
+fn place(map: &ferrotape::Sparse, mut stored: impl std::io::Read) -> Vec<u8> {
+    let mut file = Vec::new();
+    for region in map.regions() {
+        let at = usize::try_from(region.offset()).unwrap_or(usize::MAX);
+        if region.length() > 0 {
+            file.resize(at, 0);
+            let read = (&mut stored).take(region.length()).read_to_end(&mut file);
+            if read.ok().map(|n| n as u64) != Some(region.length()) {
+                return file;
+            }
+        }
+    }
+    file.resize(usize::try_from(map.real_size()).unwrap_or(usize::MAX), 0);
+    file
 }
 
 /// Whether two paths name one member. Python drops a directory's trailing
@@ -191,7 +226,8 @@ pub struct Difference {
     /// members in the same order, or ferrotape lists members past those a
     /// reader listed before it failed, and otherwise the field (`link
     /// target`, `data`, `kind`, `device`, `mode`, `uid`, `gid`, `uname`,
-    /// `gname`, `mtime`).
+    /// `gname`, `mtime`), or `stored data`, where a sparse member's stored data
+    /// is not its file's.
     pub what: &'static str,
     /// The member, and each side's value, as a message.
     pub detail: String,
@@ -287,8 +323,18 @@ pub fn differences(ours: &[Read], reader: Reader, reading: &Reading) -> Vec<Diff
         {
             differ(
                 "data",
-                format!("{:?}", Data::of(&a.data)),
-                format!("{data:?}"),
+                Data::of(&a.data).to_string(),
+                data.to_string(),
+                false,
+            );
+        }
+        if let Some(placed) = &a.placed
+            && *placed != a.data
+        {
+            differ(
+                "stored data",
+                Data::of(placed).to_string(),
+                Data::of(&a.data).to_string(),
                 false,
             );
         }

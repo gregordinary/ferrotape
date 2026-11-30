@@ -11,6 +11,19 @@ reports for their members, and the bytes it writes. A change to any of them
 is recorded, with what it changes, even when no signature of the public API
 does.
 
+## [Unreleased]
+
+### Fixed
+
+- `Reader::stored_data` and `Decoder::stored_data` read a sparse member to
+  the end of its stored data. In 0.1.0 they end early, with no error, where
+  the member's map has an empty region inside a hole. An extractor that keeps
+  holes then writes a file missing every later region's data. Each level of
+  0.1.0 reads such an archive, and GNU tar, bsdtar, Python and Go extract it
+  whole. GNU tar and bsdtar place an empty region only at the file's end, so
+  it takes an archive made to have the shape. `data` and `read_entry` are not
+  affected.
+
 ## [0.1.0] - 2026-11-25
 
 The first release, measured against GNU tar 1.35 and Python 3.12.3 as Ubuntu

@@ -6,7 +6,8 @@
 //! of one, and an irregular sequence. Every way lists the same members, with
 //! the same data, and ends alike: the same records after the last member, or
 //! the same refusal at the same offset. Data is read as the file, as the
-//! stored regions, and not at all.
+//! stored regions, and not at all, and the first two are held to each other
+//! by the member's map.
 
 use std::fs;
 use std::io::Read;
@@ -92,17 +93,46 @@ fn expected_len(entry: &Entry, view: View) -> u64 {
     }
 }
 
-/// Reads `source` to its end, or one byte past `size`. No member's data
-/// runs past its size, so a defect that makes the data endless fails here
-/// at once rather than filling memory.
+/// Reads `source` to its end, or one byte past `size`, which is how many
+/// bytes the data holds. Reading no further makes a defect that makes the
+/// data endless fail here at once rather than filling memory.
 fn read_whole(source: impl Read, size: u64) -> std::io::Result<Vec<u8>> {
     let mut data = Vec::new();
     source.take(size.saturating_add(1)).read_to_end(&mut data)?;
-    assert!(
-        data.len() as u64 <= size,
-        "the data runs past the member's size"
-    );
+    assert_eq!(data.len() as u64, size, "the data is not the member's size");
     Ok(data)
+}
+
+/// Holds the stored data of each sparse member in `stored` to its file in
+/// `file`, the same archive's listings in the two views. The stored bytes,
+/// placed at the map's regions in a file of zeros, are the file. Returns how
+/// many members were compared.
+fn views_agree(file: &Listing, stored: &Listing) -> usize {
+    let mut compared = 0;
+    for ((entry, whole), (_, regions)) in file.members.iter().zip(&stored.members) {
+        let Some(map) = entry.sparse().filter(|map| map.real_size() <= EXPAND) else {
+            continue;
+        };
+        let (Some(Ok(whole)), Some(Ok(regions))) = (whole, regions) else {
+            continue;
+        };
+        let mut placed = vec![0u8; whole.len()];
+        let mut rest = regions.as_slice();
+        for region in map.regions() {
+            let length = usize::try_from(region.length()).unwrap();
+            let offset = usize::try_from(region.offset()).unwrap();
+            let (bytes, after) = rest.split_at(length);
+            placed[offset..offset + length].copy_from_slice(bytes);
+            rest = after;
+        }
+        assert!(rest.is_empty(), "{entry:?}");
+        assert!(
+            placed == *whole,
+            "the stored data is not the file's: {entry:?}"
+        );
+        compared += 1;
+    }
+    compared
 }
 
 /// `archive` read by a [`Reader`].
@@ -237,8 +267,8 @@ fn by_decoder(
     Listing { members, end }
 }
 
-/// The current member's data, read through `decoder`, which must not run
-/// past `size` bytes.
+/// The current member's data, read through `decoder`, which must hold `size`
+/// bytes.
 fn data(
     decoder: &mut Decoder,
     driver: &mut Driver<'_>,
@@ -270,7 +300,10 @@ fn data(
                 out.resize(out.len() + count, 0);
                 decoder.data_read(count as u64);
             }
-            Chunk::End => return Ok(out),
+            Chunk::End => {
+                assert_eq!(out.len() as u64, size, "the data is not the member's size");
+                return Ok(out);
+            }
         }
     }
 }
@@ -285,6 +318,7 @@ fn records(records: &ferrotape::PaxRecords) -> Records {
 #[test]
 fn a_decoder_reads_every_case_as_the_reader_does_however_its_reads_are_split() {
     let mut compared = 0;
+    let mut sparse = 0;
     for path in case_files(&catalog_dir()).unwrap() {
         let text = fs::read_to_string(&path).unwrap();
         let case = Case::parse(&text).unwrap();
@@ -292,6 +326,10 @@ fn a_decoder_reads_every_case_as_the_reader_does_however_its_reads_are_split() {
         let name = path.strip_prefix(catalog_dir()).unwrap_or(&path).display();
         for level in LEVELS {
             for mode in MODES {
+                sparse += views_agree(
+                    &by_reader(&archive, level, mode, View::File),
+                    &by_reader(&archive, level, mode, View::Stored),
+                );
                 for view in VIEWS {
                     let want = by_reader(&archive, level, mode, view);
                     for split in SPLITS {
@@ -307,4 +345,5 @@ fn a_decoder_reads_every_case_as_the_reader_does_however_its_reads_are_split() {
         }
     }
     assert!(compared >= 242 * 6 * 3 * 7, "{compared} readings compared");
+    assert!(sparse >= 100, "{sparse} sparse members compared");
 }

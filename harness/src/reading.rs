@@ -92,6 +92,15 @@ impl Data {
     }
 }
 
+impl fmt::Display for Data {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Data::Bytes(bytes) => f.write_str(&value::quoted(bytes)),
+            Data::Digest(len, digest) => write!(f, "{len}:{digest:016x}"),
+        }
+    }
+}
+
 /// The longest quoted form a reading writes data in.
 const LONGEST: usize = 72;
 
@@ -335,14 +344,8 @@ impl fmt::Display for Member {
         if let Some(gname) = &self.gname {
             let _ = write!(line, " gname={}", value::render(gname));
         }
-        match &self.data {
-            Some(Data::Bytes(bytes)) => {
-                let _ = write!(line, " data={}", value::quoted(bytes));
-            }
-            Some(Data::Digest(len, digest)) => {
-                let _ = write!(line, " data={len}:{digest:016x}");
-            }
-            None => {}
+        if let Some(data) = &self.data {
+            let _ = write!(line, " data={data}");
         }
         if let Some(note) = &self.note {
             let _ = write!(line, " note={}", value::quoted(note));

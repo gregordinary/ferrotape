@@ -13,8 +13,9 @@
 //! - a refusal is final: the next call fails with the same kind and offset;
 //! - each member's data is its size, from its data offset, within the input,
 //!   and each member's header follows the last one's; a sparse member's
-//!   stored data is its regions' lengths, within the input, and its file,
-//!   read where it is at most [`EXPAND`] bytes, is zeros outside its regions;
+//!   stored data is its regions' lengths, within the input. Where its file
+//!   is at most [`EXPAND`] bytes, it is read both ways, and the stored data
+//!   placed at the regions in a file of zeros is the file;
 //! - [`Level::Strict`] reads nothing [`Level::Compatible`] reads otherwise:
 //!   the members Strict lists are the first Compatible lists, and where
 //!   Strict reads the whole archive, Compatible reads the same. Likewise
@@ -37,6 +38,33 @@ const BLOCK: u64 = 512;
 /// The largest sparse file read whole; a larger one's stored data alone is
 /// read, since a map of a few blocks can describe 2^60 - 1 bytes.
 const EXPAND: u64 = 1 << 20;
+
+/// How one way of reading reads each member's data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum View {
+    /// As its file, or, for a sparse file past [`EXPAND`], as stored.
+    File,
+    /// As the archive stores it.
+    Stored,
+    /// Not at all.
+    Skipped,
+}
+
+impl View {
+    /// Whether `entry`'s data is read as the archive stores it.
+    fn stored(self, entry: &Entry) -> bool {
+        self == View::Stored || entry.sparse().is_some_and(|map| map.real_size() > EXPAND)
+    }
+
+    /// How many bytes `entry`'s data holds, read this way.
+    fn length(self, entry: &Entry) -> u64 {
+        if self.stored(entry) {
+            stored(entry)
+        } else {
+            entry.size()
+        }
+    }
+}
 
 /// The bytes of a member's data the archive stores.
 fn stored(entry: &Entry) -> u64 {
@@ -62,6 +90,13 @@ struct Listing {
 }
 
 impl Listing {
+    /// Whether a sparse member is listed.
+    fn sparse(&self) -> bool {
+        self.members
+            .iter()
+            .any(|member| member.entry.sparse().is_some())
+    }
+
     fn without_data(&self) -> Listing {
         Listing {
             members: self
@@ -81,9 +116,9 @@ fn refusal(err: &Error) -> (ErrorKind, u64) {
     (err.kind().clone(), err.offset())
 }
 
-/// Every member `reader` yields, reading each one's data where `read_data`
-/// says to, then `finish`.
-fn list<R: Read>(mut reader: Reader<R>, read_data: bool, input: u64) -> Listing {
+/// Every member `reader` yields, each one's data read as `view` says, then
+/// `finish`.
+fn list<R: Read>(mut reader: Reader<R>, view: View, input: u64) -> Listing {
     let mut members: Vec<Member> = Vec::new();
     let end = loop {
         let entry = match reader.next_entry() {
@@ -107,30 +142,27 @@ fn list<R: Read>(mut reader: Reader<R>, read_data: bool, input: u64) -> Listing 
             let past = last.entry.data_offset() + stored(&last.entry).next_multiple_of(BLOCK);
             assert!(entry.header_offset() >= past);
         }
-        if !read_data {
+        if view == View::Skipped {
             members.push(Member { entry, data: None });
             continue;
         }
         let mut data = Vec::new();
-        let expand = entry.sparse().is_none_or(|map| map.real_size() <= EXPAND);
-        let want = if expand { entry.size() } else { stored(&entry) };
+        let want = view.length(&entry);
         // One byte past what the data holds, so data that runs on fails the
         // length check below rather than filling memory.
-        let read = if expand {
-            reader.data().take(want + 1).read_to_end(&mut data)
-        } else {
+        let read = if view.stored(&entry) {
             reader.stored_data().take(want + 1).read_to_end(&mut data)
+        } else {
+            reader.data().take(want + 1).read_to_end(&mut data)
         };
         match read {
             Ok(_) => {
                 assert_eq!(data.len() as u64, want);
                 assert!(entry.data_offset() + stored(&entry) <= input);
-                if let Some(map) = entry.sparse().filter(|_| expand) {
+                if let Some(map) = entry.sparse() {
                     let mut at = 0;
                     for region in map.regions() {
                         assert!(region.offset() >= at);
-                        let hole = &data[at as usize..region.offset() as usize];
-                        assert!(hole.iter().all(|byte| *byte == 0));
                         at = region.end();
                     }
                     assert_eq!(at, map.real_size());
@@ -173,8 +205,8 @@ fn split(input: &[u8]) -> [usize; 4] {
 }
 
 /// Every member `decoder` yields over `input`, handed the input in pieces of
-/// `sizes`, each member's data read as [`list`] reads it, then `finish`.
-fn decode(input: &[u8], decoder: Decoder, sizes: [usize; 4]) -> Listing {
+/// `sizes`, each member's data read as `view` says, then `finish`.
+fn decode(input: &[u8], decoder: Decoder, sizes: [usize; 4], view: View) -> Listing {
     let mut decoder = decoder;
     let mut rest = input;
     let mut turn = 0;
@@ -206,15 +238,14 @@ fn decode(input: &[u8], decoder: Decoder, sizes: [usize; 4]) -> Listing {
             }
             Step::Entry(entry) => {
                 assert!(!finishing, "finishing delivers no member");
-                let expand = entry.sparse().is_none_or(|map| map.real_size() <= EXPAND);
-                let want = if expand { entry.size() } else { stored(&entry) };
+                let want = view.length(&entry);
                 let mut data = Vec::new();
                 let read = loop {
                     assert!(data.len() as u64 <= want, "the data runs past its size");
-                    let chunk = if expand {
-                        decoder.data()
-                    } else {
+                    let chunk = if view.stored(&entry) {
                         decoder.stored_data()
+                    } else {
+                        decoder.data()
                     };
                     match chunk {
                         Ok(Chunk::Read(count)) => {
@@ -265,6 +296,29 @@ fn decode(input: &[u8], decoder: Decoder, sizes: [usize; 4]) -> Listing {
     Listing { members, end }
 }
 
+/// The sparse members of `file` and `stored`, one archive listed in the two
+/// views, whose files are read whole. The stored data, placed at the map's
+/// regions in a file of zeros, is the file.
+fn views_agree(file: &Listing, stored: &Listing) {
+    for (whole, regions) in file.members.iter().zip(&stored.members) {
+        let Some(map) = whole.entry.sparse().filter(|map| map.real_size() <= EXPAND) else {
+            continue;
+        };
+        let (Some(whole), Some(regions)) = (&whole.data, &regions.data) else {
+            continue;
+        };
+        let mut placed = vec![0u8; whole.len()];
+        let mut rest = regions.as_slice();
+        for region in map.regions() {
+            let (bytes, after) = rest.split_at(region.length() as usize);
+            placed[region.offset() as usize..region.end() as usize].copy_from_slice(bytes);
+            rest = after;
+        }
+        assert!(rest.is_empty());
+        assert!(placed == *whole, "{map:?}");
+    }
+}
+
 /// `narrow`'s members are `wide`'s first, and where `narrow` reads the whole
 /// archive, `wide` reads the same.
 fn contained(narrow: &Listing, wide: &Listing, what: &str) {
@@ -290,27 +344,31 @@ fuzz_target!(|input: &[u8]| {
     for level in LEVELS {
         for mode in MODES {
             let set = |reader: Reader<_>| reader.with_level(level).with_global_headers(mode);
-            let reading = list(set(Reader::new(input)), true, length);
-            let skipping = list(set(Reader::new(input)), false, length);
+            let reading = list(set(Reader::new(input)), View::File, length);
+            let skipping = list(set(Reader::new(input)), View::Skipped, length);
             let seeking = list(
                 Reader::seeking(Cursor::new(input))
                     .with_level(level)
                     .with_global_headers(mode),
-                true,
+                View::File,
                 length,
             );
             let seeking_skipping = list(
                 Reader::seeking(Cursor::new(input))
                     .with_level(level)
                     .with_global_headers(mode),
-                false,
+                View::Skipped,
                 length,
             );
-            let decoding = decode(
-                input,
-                Decoder::new().with_level(level).with_global_headers(mode),
-                split(input),
-            );
+            let decoder = || Decoder::new().with_level(level).with_global_headers(mode);
+            let decoding = decode(input, decoder(), split(input), View::File);
+            if reading.sparse() {
+                let regions = list(set(Reader::new(input)), View::Stored, length);
+                assert_eq!(regions.without_data(), skipping, "{level:?} {mode:?}");
+                views_agree(&reading, &regions);
+                let decoding = decode(input, decoder(), split(input), View::Stored);
+                assert_eq!(regions, decoding, "{level:?} {mode:?}, {:?}", split(input));
+            }
             assert_eq!(reading, seeking, "{level:?} {mode:?}");
             assert_eq!(reading, decoding, "{level:?} {mode:?}, {:?}", split(input));
             assert_eq!(reading.without_data(), skipping, "{level:?} {mode:?}");
