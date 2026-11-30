@@ -122,6 +122,26 @@ impl core::marker::Unpin for ferrotape::ErrorKind
 impl core::marker::UnsafeUnpin for ferrotape::ErrorKind
 impl core::panic::unwind_safe::RefUnwindSafe for ferrotape::ErrorKind
 impl core::panic::unwind_safe::UnwindSafe for ferrotape::ErrorKind
+#[non_exhaustive] pub enum ferrotape::FromEntryError
+pub ferrotape::FromEntryError::DirectoryData
+pub ferrotape::FromEntryError::DirectoryData::size: u64
+pub ferrotape::FromEntryError::LinkTarget
+pub ferrotape::FromEntryError::LinkTarget::kind: ferrotape::EntryKind
+pub ferrotape::FromEntryError::Record
+pub ferrotape::FromEntryError::Record::keyword: alloc::vec::Vec<u8>
+pub ferrotape::FromEntryError::Typeflag(u8)
+impl core::error::Error for ferrotape::FromEntryError
+impl core::fmt::Debug for ferrotape::FromEntryError
+pub fn ferrotape::FromEntryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for ferrotape::FromEntryError
+pub fn ferrotape::FromEntryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for ferrotape::FromEntryError
+impl core::marker::Send for ferrotape::FromEntryError
+impl core::marker::Sync for ferrotape::FromEntryError
+impl core::marker::Unpin for ferrotape::FromEntryError
+impl core::marker::UnsafeUnpin for ferrotape::FromEntryError
+impl core::panic::unwind_safe::RefUnwindSafe for ferrotape::FromEntryError
+impl core::panic::unwind_safe::UnwindSafe for ferrotape::FromEntryError
 #[non_exhaustive] pub enum ferrotape::GlobalHeaders
 pub ferrotape::GlobalHeaders::Apply
 pub ferrotape::GlobalHeaders::Defer
@@ -419,6 +439,9 @@ pub fn ferrotape::Entry::sparse(&self) -> core::option::Option<&ferrotape::Spars
 pub fn ferrotape::Entry::typeflag(&self) -> u8
 pub fn ferrotape::Entry::uid(&self) -> u32
 pub fn ferrotape::Entry::uname(&self) -> &[u8]
+impl core::convert::TryFrom<&ferrotape::Entry> for ferrotape::Header
+pub type ferrotape::Header::Error = ferrotape::FromEntryError
+pub fn ferrotape::Header::try_from(&ferrotape::Entry) -> core::result::Result<ferrotape::Header, ferrotape::FromEntryError>
 impl core::fmt::Debug for ferrotape::Entry
 pub fn ferrotape::Entry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Freeze for ferrotape::Entry
@@ -449,20 +472,38 @@ pub struct ferrotape::Header
 impl ferrotape::Header
 pub fn ferrotape::Header::add_record(&mut self, impl core::convert::Into<alloc::vec::Vec<u8>>, impl core::convert::Into<alloc::vec::Vec<u8>>) -> &mut ferrotape::Header
 pub fn ferrotape::Header::add_xattr(&mut self, impl core::convert::Into<alloc::vec::Vec<u8>>, impl core::convert::Into<alloc::vec::Vec<u8>>) -> &mut ferrotape::Header
+pub fn ferrotape::Header::atime(&self) -> core::option::Option<ferrotape::Timestamp>
 pub fn ferrotape::Header::block_device(impl core::convert::Into<alloc::vec::Vec<u8>>, u32, u32) -> ferrotape::Header
 pub fn ferrotape::Header::char_device(impl core::convert::Into<alloc::vec::Vec<u8>>, u32, u32) -> ferrotape::Header
+pub fn ferrotape::Header::ctime(&self) -> core::option::Option<ferrotape::Timestamp>
+pub fn ferrotape::Header::device(&self) -> core::option::Option<(u32, u32)>
 pub fn ferrotape::Header::directory(impl core::convert::Into<alloc::vec::Vec<u8>>) -> ferrotape::Header
 pub fn ferrotape::Header::encode(&self) -> core::result::Result<alloc::vec::Vec<u8>, ferrotape::HeaderError>
 pub fn ferrotape::Header::fifo(impl core::convert::Into<alloc::vec::Vec<u8>>) -> ferrotape::Header
 pub fn ferrotape::Header::file(impl core::convert::Into<alloc::vec::Vec<u8>>, u64) -> ferrotape::Header
+pub fn ferrotape::Header::gid(&self) -> u32
+pub fn ferrotape::Header::gname(&self) -> &[u8]
 pub fn ferrotape::Header::hard_link(impl core::convert::Into<alloc::vec::Vec<u8>>, impl core::convert::Into<alloc::vec::Vec<u8>>) -> ferrotape::Header
+pub fn ferrotape::Header::kind(&self) -> ferrotape::EntryKind
+pub fn ferrotape::Header::link_target(&self) -> &[u8]
+pub fn ferrotape::Header::mode(&self) -> u32
+pub fn ferrotape::Header::mtime(&self) -> ferrotape::Timestamp
+pub fn ferrotape::Header::path(&self) -> &[u8]
+pub fn ferrotape::Header::records(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&[u8], &[u8])>
 pub fn ferrotape::Header::set_atime(&mut self, ferrotape::Timestamp) -> &mut ferrotape::Header
 pub fn ferrotape::Header::set_ctime(&mut self, ferrotape::Timestamp) -> &mut ferrotape::Header
 pub fn ferrotape::Header::set_mode(&mut self, u32) -> &mut ferrotape::Header
 pub fn ferrotape::Header::set_mtime(&mut self, ferrotape::Timestamp) -> &mut ferrotape::Header
 pub fn ferrotape::Header::set_owner(&mut self, u32, u32) -> &mut ferrotape::Header
 pub fn ferrotape::Header::set_owner_names(&mut self, impl core::convert::Into<alloc::vec::Vec<u8>>, impl core::convert::Into<alloc::vec::Vec<u8>>) -> &mut ferrotape::Header
+pub fn ferrotape::Header::size(&self) -> u64
 pub fn ferrotape::Header::symlink(impl core::convert::Into<alloc::vec::Vec<u8>>, impl core::convert::Into<alloc::vec::Vec<u8>>) -> ferrotape::Header
+pub fn ferrotape::Header::uid(&self) -> u32
+pub fn ferrotape::Header::uname(&self) -> &[u8]
+pub fn ferrotape::Header::xattrs(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&[u8], &[u8])>
+impl core::convert::TryFrom<&ferrotape::Entry> for ferrotape::Header
+pub type ferrotape::Header::Error = ferrotape::FromEntryError
+pub fn ferrotape::Header::try_from(&ferrotape::Entry) -> core::result::Result<ferrotape::Header, ferrotape::FromEntryError>
 impl core::fmt::Debug for ferrotape::Header
 pub fn ferrotape::Header::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Freeze for ferrotape::Header

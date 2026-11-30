@@ -32,10 +32,6 @@ const GNU_MAGIC: &[u8] = b"ustar  \0";
 /// POSIX's magic and version, which a pax sparse member's header holds.
 const POSIX_MAGIC: &[u8] = b"ustar\x0000";
 
-/// star's record of a file's real size, which bsdtar reads as the size of a
-/// member that is not sparse.
-const REAL_SIZE: &[u8] = b"SCHILY.realsize";
-
 /// What the driver does next.
 #[derive(Debug)]
 // The lint's threshold is in bytes, and a member's size follows the
@@ -539,7 +535,7 @@ impl Parser {
             let states_size = |value: &[u8]| pax::decimal(value) == Ok(declared_size);
             if records
                 .iter()
-                .any(|(keyword, value)| keyword == REAL_SIZE && !states_size(value))
+                .any(|(keyword, value)| keyword == pax::REAL_SIZE && !states_size(value))
             {
                 return Err(refuse(ErrorKind::RealSizeRecord));
             }

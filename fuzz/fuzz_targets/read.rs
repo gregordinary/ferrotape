@@ -24,7 +24,9 @@
 //! - [`Level::Strict`] reads nothing [`Level::Compatible`] reads otherwise:
 //!   the members Strict lists are the first Compatible lists, and where
 //!   Strict reads the whole archive, Compatible reads the same. Likewise
-//!   [`GlobalHeaders::Refuse`] against `Apply` and `Defer`.
+//!   [`GlobalHeaders::Refuse`] against `Apply` and `Defer`;
+//! - a member whose header converts to one to write, and encodes, reads back
+//!   as it was.
 //!
 //! A header is read only where its checksum matches, which a mutation almost
 //! never leaves it doing. Most mutants therefore have the checksum of every
@@ -36,7 +38,8 @@
 use std::io::{Cursor, Read};
 
 use ferrotape::{
-    Chunk, Decoder, Entry, EntryKind, Error, ErrorKind, GlobalHeaders, Level, Reader, Step,
+    Chunk, Decoder, Entry, EntryKind, Error, ErrorKind, GlobalHeaders, Header, Level, Reader, Step,
+    Writer,
 };
 use libfuzzer_sys::{fuzz_mutator, fuzz_target, fuzzer_mutate};
 
@@ -339,6 +342,59 @@ fn views_agree(file: &Listing, stored: &Listing) {
     }
 }
 
+/// The member, written again from what was read of it, where its header
+/// converts and encodes, reads back as it was.
+fn rewritten(member: &Member) {
+    let (entry, Some(data)) = (&member.entry, &member.data) else {
+        return;
+    };
+    if data.len() as u64 != entry.size() {
+        // A sparse file read as stored.
+        return;
+    }
+    let Ok(header) = Header::try_from(entry) else {
+        return;
+    };
+    let mut writer = Writer::new(Vec::new());
+    if writer.append(&header, data.as_slice()).is_err() {
+        return;
+    }
+    let archive = writer.finish().expect("writing to memory");
+    let mut reader = Reader::new(archive.as_slice()).with_level(Level::Compatible);
+    let again = reader
+        .next_entry()
+        .expect("what the writer writes is read")
+        .expect("the member");
+    let fields = |entry: &Entry| {
+        (
+            (
+                entry.path().to_vec(),
+                entry.link_target().to_vec(),
+                entry.uname().to_vec(),
+                entry.gname().to_vec(),
+            ),
+            (entry.kind(), entry.size(), entry.mode(), entry.device()),
+            (entry.uid(), entry.gid()),
+            (entry.mtime(), entry.atime(), entry.ctime()),
+        )
+    };
+    assert_eq!(fields(&again), fields(entry), "{entry:#?}");
+    for (name, _) in entry.pax_records().xattrs() {
+        assert_eq!(
+            again.pax_records().xattr(name),
+            entry.pax_records().xattr(name),
+            "{entry:#?}"
+        );
+    }
+    for (keyword, value) in header.records() {
+        assert_eq!(again.pax_records().get(keyword), Some(value), "{entry:#?}");
+        assert_eq!(entry.pax_records().get(keyword), Some(value), "{entry:#?}");
+    }
+    let mut back = Vec::new();
+    reader.data().read_to_end(&mut back).expect("its data");
+    assert!(back == *data, "{entry:#?}");
+}
+
 /// No member has a record bsdtar alone reads as a map of holes, and a regular
 /// member named as a directory has no name bsdtar may fail to convert, after
 /// which it reads a regular file.
@@ -491,6 +547,9 @@ fuzz_target!(|input: &[u8]| {
             assert_eq!(reading, decoding, "{level:?} {mode:?}, {:?}", split(input));
             assert_eq!(reading.without_data(), skipping, "{level:?} {mode:?}");
             assert_eq!(skipping, seeking_skipping, "{level:?} {mode:?}");
+            if level == Level::Compatible {
+                reading.members.iter().for_each(rewritten);
+            }
             reading.members.iter().for_each(|member| {
                 records_agree(&member.entry);
                 star_agrees(&member.entry);

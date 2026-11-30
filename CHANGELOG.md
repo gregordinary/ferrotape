@@ -19,6 +19,12 @@ version, with an entry here.
 - `Writer::abandon`, which returns the destination in any state, without
   flushing it or writing the end marker. After a failed `append`, `finish` and
   `into_inner` drop it.
+- `TryFrom<&Entry>` for `Header`, for an archive rewritten member by member:
+  the header of a member as it was read. `FromEntryError` names what a header
+  does not hold.
+- Accessors on `Header` for what is set on it. They are `kind`, `path`,
+  `link_target`, `size`, `device`, `mode`, `uid`, `gid`, `uname`, `gname`,
+  `mtime`, `atime`, `ctime`, `xattrs` and `records`.
 - `TryFrom` both ways between `Timestamp` and `std::time::SystemTime`, with
   the `std` feature. `TimeRangeError` is a time one holds and the other does
   not.

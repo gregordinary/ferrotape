@@ -355,6 +355,10 @@
 //! # fn main() {}
 //! ```
 //!
+//! An archive is rewritten member by member with `Header::try_from(&entry)`,
+//! the header of a member as it was read. It refuses, with a
+//! [`FromEntryError`], a member with something a header does not hold.
+//!
 //! Every header the writer encodes is one the reader reads back as set, at
 //! [`Level::Compatible`] and in every global-header mode. At
 //! [`Level::Strict`], the reader refuses one kind: a member whose mode has
@@ -431,6 +435,7 @@ mod encode;
 mod entry;
 mod error;
 mod escaped;
+mod from_entry;
 mod header;
 mod parser;
 mod pax;
@@ -449,6 +454,7 @@ pub use entry::{Entry, EntryKind, Timestamp};
 pub use error::{
     Error, ErrorKind, HeaderField, Keyword, Metadata, Numeric, PaxFraming, SparseFlaw, Truncation,
 };
+pub use from_entry::FromEntryError;
 pub use pax::{AclRecords, PaxRecords, Records, Xattrs};
 #[cfg(feature = "std")]
 pub use reader::{Data, Reader};

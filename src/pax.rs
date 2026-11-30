@@ -18,7 +18,16 @@ pub(crate) const XATTR: &[u8] = b"SCHILY.xattr.";
 
 /// The keyword prefix of bsdtar's second record of an extended attribute: the
 /// name follows it URL-encoded, and the value is base64.
-const LIBARCHIVE_XATTR: &[u8] = b"LIBARCHIVE.xattr.";
+pub(crate) const LIBARCHIVE_XATTR: &[u8] = b"LIBARCHIVE.xattr.";
+
+/// star's records of a device's numbers, which bsdtar takes over the
+/// header's.
+pub(crate) const DEV_MAJOR: &[u8] = b"SCHILY.devmajor";
+pub(crate) const DEV_MINOR: &[u8] = b"SCHILY.devminor";
+
+/// star's record of a file's real size, which bsdtar reads as the size of a
+/// member that is not sparse.
+pub(crate) const REAL_SIZE: &[u8] = b"SCHILY.realsize";
 
 /// The standard base64 alphabet (RFC 4648, section 4).
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -80,8 +89,7 @@ impl PaxRecords {
     /// as 0. GNU tar, Go and Python take them from the header. A record that is
     /// not decimal digits agrees with nothing.
     pub(crate) fn device_records_agree(&self, (major, minor): (u32, u32)) -> bool {
-        let (major_record, minor_record) =
-            (self.get(b"SCHILY.devmajor"), self.get(b"SCHILY.devminor"));
+        let (major_record, minor_record) = (self.get(DEV_MAJOR), self.get(DEV_MINOR));
         if major_record.is_none() && minor_record.is_none() {
             return true;
         }
@@ -427,7 +435,7 @@ impl<'a> Seen<'a> {
             }
         } else if keyword.starts_with(SPARSE) {
             self.held.sparse = true;
-        } else if keyword == b"SCHILY.realsize" {
+        } else if keyword == REAL_SIZE {
             self.held.real_size = true;
         } else if keyword == b"SCHILY.acl.default" {
             self.held.default_acl = true;

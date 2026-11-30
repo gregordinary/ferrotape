@@ -9,7 +9,10 @@ use crate::entry::{EntryKind, Timestamp};
 use crate::error::Keyword;
 use crate::escaped::Escaped;
 use crate::header::{BLOCK, Draft, Number, SIZE_LIMIT, Text};
-use crate::pax::{HOLES, XATTR, push_decimal, push_record, xattr_name_reads_alike};
+use crate::pax::{
+    DEV_MAJOR, DEV_MINOR, HOLES, LIBARCHIVE_XATTR, REAL_SIZE, XATTR, push_decimal, push_record,
+    xattr_name_reads_alike,
+};
 use crate::settings::Limits;
 
 /// The header of a member to write: its path, its kind, and its metadata.
@@ -362,11 +365,99 @@ impl Header {
         Ok(out)
     }
 
-    /// The length of the member's data, which the [`Writer`](crate::Writer)
-    /// reads.
-    #[cfg(feature = "std")]
-    pub(crate) fn size(&self) -> u64 {
+    /// What kind of member the header describes.
+    #[must_use]
+    pub fn kind(&self) -> EntryKind {
+        self.kind
+    }
+
+    /// The path.
+    #[must_use]
+    pub fn path(&self) -> &[u8] {
+        &self.path
+    }
+
+    /// A link's target. Empty for any other kind of member.
+    #[must_use]
+    pub fn link_target(&self) -> &[u8] {
+        &self.link_target
+    }
+
+    /// The length of the member's data, in bytes: a regular file's size, and
+    /// zero for any other kind of member.
+    #[must_use]
+    pub fn size(&self) -> u64 {
         self.size
+    }
+
+    /// A device's major and minor numbers, for a character or block device,
+    /// and `None` for any other kind of member.
+    #[must_use]
+    pub fn device(&self) -> Option<(u32, u32)> {
+        match self.kind {
+            EntryKind::CharDevice | EntryKind::BlockDevice => Some(self.device),
+            _ => None,
+        }
+    }
+
+    /// The permission bits, setuid, setgid and sticky included.
+    #[must_use]
+    pub fn mode(&self) -> u32 {
+        self.mode
+    }
+
+    /// The owning user's id.
+    #[must_use]
+    pub fn uid(&self) -> u32 {
+        self.uid
+    }
+
+    /// The owning group's id.
+    #[must_use]
+    pub fn gid(&self) -> u32 {
+        self.gid
+    }
+
+    /// The owning user's name. Empty where none is set.
+    #[must_use]
+    pub fn uname(&self) -> &[u8] {
+        &self.uname
+    }
+
+    /// The owning group's name. Empty where none is set.
+    #[must_use]
+    pub fn gname(&self) -> &[u8] {
+        &self.gname
+    }
+
+    /// The modification time.
+    #[must_use]
+    pub fn mtime(&self) -> Timestamp {
+        self.mtime
+    }
+
+    /// The access time, where one is set.
+    #[must_use]
+    pub fn atime(&self) -> Option<Timestamp> {
+        self.atime
+    }
+
+    /// The time of the last change to the member's metadata, where one is set.
+    #[must_use]
+    pub fn ctime(&self) -> Option<Timestamp> {
+        self.ctime
+    }
+
+    /// The extended attributes added, each name with its value, in the order
+    /// they were added.
+    pub fn xattrs(&self) -> impl Iterator<Item = (&[u8], &[u8])> {
+        pairs(&self.xattrs)
+    }
+
+    /// The pax records added, each keyword with its value, in the order they
+    /// were added. The records the fields need are not among them.
+    pub fn records(&self) -> impl Iterator<Item = (&[u8], &[u8])> {
+        pairs(&self.records)
     }
 
     /// Refuses a header whose fields cannot be written to read back as set.
@@ -724,10 +815,17 @@ fn ends_keyword(text: &[u8]) -> bool {
     text.iter().any(|byte| matches!(byte, b'=' | 0))
 }
 
+/// Each of `pairs`, borrowed.
+fn pairs(pairs: &[(Vec<u8>, Vec<u8>)]) -> impl Iterator<Item = (&[u8], &[u8])> {
+    pairs
+        .iter()
+        .map(|(name, value)| (name.as_slice(), value.as_slice()))
+}
+
 /// Whether `keyword` is one a caller's record may not use. The writer derives
 /// such a keyword from the header's fields, or the readers apply it to a
 /// member in ways that differ.
-fn reserved(keyword: &[u8]) -> bool {
+pub(crate) fn reserved(keyword: &[u8]) -> bool {
     const FIELDS: [&[u8]; 15] = [
         b"path",
         b"linkpath",
@@ -740,16 +838,16 @@ fn reserved(keyword: &[u8]) -> bool {
         b"atime",
         b"ctime",
         b"hdrcharset",
-        b"SCHILY.devmajor",
-        b"SCHILY.devminor",
-        b"SCHILY.realsize",
+        DEV_MAJOR,
+        DEV_MINOR,
+        REAL_SIZE,
         HOLES,
     ];
     // The fields; the device numbers, real size and holes that bsdtar applies
     // and the other readers do not; extended attributes, which `add_xattr`
     // writes; bsdtar's second spelling of them, and SELinux's, which readers
     // apply differently; and GNU's sparse, volume and dump records.
-    const PREFIXES: [&[u8]; 4] = [b"SCHILY.xattr.", b"LIBARCHIVE.xattr.", b"RHT.", b"GNU."];
+    const PREFIXES: [&[u8]; 4] = [XATTR, LIBARCHIVE_XATTR, b"RHT.", b"GNU."];
     FIELDS.contains(&keyword) || PREFIXES.iter().any(|prefix| keyword.starts_with(prefix))
 }
 
