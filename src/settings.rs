@@ -181,7 +181,8 @@ pub enum GlobalHeaders {
     /// `comment` precedes a member. Where this mode reads such an archive, it
     /// reads as Go alone does.
     ///
-    /// For a program that stands in for bsdtar or Go, and for one that passes
-    /// an archive on without reading its meaning.
+    /// For a program that stands in for Go, or for bsdtar on the archives it
+    /// reads. For one that passes an archive on without reading its meaning,
+    /// too.
     Defer,
 }

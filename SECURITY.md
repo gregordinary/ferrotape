@@ -40,9 +40,10 @@ reporter unless you ask otherwise.
   in its documentation, the readers it reads as. A member-set difference from
   those readers is a vulnerability at that setting too. `Level::Compatible`
   names the same four, with the two kinds of member it reads where they
-  extract differently, `GlobalHeaders::Apply` GNU tar and Python, and
-  `GlobalHeaders::Defer` bsdtar and Go, for the global headers each applies
-  as they do.
+  extract differently, and `GlobalHeaders::Apply` GNU tar and Python.
+  `GlobalHeaders::Defer` names Go, and bsdtar for the archives it reads. From
+  libarchive 3.8.10, bsdtar refuses one where a global header holding any
+  record but `comment` precedes a member.
 - **A header that reads back as another member.** A header ferrotape writes
   that ferrotape or one of those readers reads back with another path, link
   target, size, owner, mode or time. A difference the documentation lists is
@@ -70,7 +71,8 @@ reporter unless you ask otherwise.
 - **What a path means.** ferrotape reports a member's path and link target as
   the archive's bytes. The caller decides whether an absolute path, a `..`
   component or a link out of a directory is acceptable. The caller also
-  decides how to write members to a filesystem safely.
+  decides how to write members to a filesystem safely, and what two members
+  at one path become.
 - **Decompression.** ferrotape reads the bytes it is given. A decoder beneath
   it is outside this crate.
 

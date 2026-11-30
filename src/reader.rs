@@ -58,7 +58,11 @@ type SeekPast<R> = fn(&mut R, u64) -> io::Result<u64>;
 /// is read.
 ///
 /// A reader is a [`Decoder`] driven over its source: a source that is not a
-/// [`Read`] is read by driving a decoder directly.
+/// [`Read`] is read by driving a decoder directly. So is a source that fails
+/// with [`WouldBlock`](io::ErrorKind::WouldBlock) until more arrives. To a
+/// reader that is a failure like any other, which every later call repeats. A
+/// decoder whose driver gets nothing from its source reports nothing, and asks
+/// again.
 #[derive(Debug)]
 pub struct Reader<R> {
     inner: R,
@@ -248,6 +252,12 @@ impl<R: Read> Reader<R> {
     /// `limit` bounds what a stream can make that cost, since a little input
     /// can decompress to far more than any padding. A stream with more is
     /// refused at the offset just past the first byte over the limit.
+    ///
+    /// The end marker's second zero block and the padding after it count. A
+    /// limit of less than 512 therefore refuses every archive that ends as
+    /// POSIX specifies, [`Writer`](crate::Writer)'s among them. GNU tar pads
+    /// an archive to a multiple of 10,240 bytes unless told otherwise, and a
+    /// limit of that covers it.
     ///
     /// # Errors
     ///

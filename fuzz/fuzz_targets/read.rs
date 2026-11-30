@@ -11,6 +11,7 @@
 //!   refusal with the same kind at the same offset; the decoder lists the
 //!   same data as the reader;
 //! - a refusal is final: the next call fails with the same kind and offset;
+//! - a member's path is not empty, and no name a member has holds a NUL;
 //! - no member has a holes record, and none named as a directory has a name
 //!   some reader may fail to convert, and no pax sparse member a header GNU
 //!   tar reads as star's;
@@ -145,6 +146,15 @@ fn list<R: Read>(mut reader: Reader<R>, view: View, input: u64) -> Listing {
             }
             Err(err) => break Err(refusal(&err)),
         };
+        assert!(!entry.path().is_empty());
+        for name in [
+            entry.path(),
+            entry.link_target(),
+            entry.uname(),
+            entry.gname(),
+        ] {
+            assert!(!name.contains(&0));
+        }
         assert_eq!(entry.header_offset() % BLOCK, 0);
         assert_eq!(entry.data_offset() % BLOCK, 0);
         assert!(entry.data_offset() >= entry.header_offset() + BLOCK);

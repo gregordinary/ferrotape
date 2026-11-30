@@ -576,6 +576,8 @@ impl Decoder {
     /// what follows must be zeros ([`ErrorKind::TrailingData`]). More than
     /// `limit` bytes is [`ErrorKind::TrailingLimit`], at the offset just past
     /// the first byte over it.
+    ///
+    /// The end marker's second zero block and the padding after it count.
     pub fn finish(&mut self, limit: u64) {
         self.finish = Some(limit);
     }

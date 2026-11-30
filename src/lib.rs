@@ -339,7 +339,9 @@
 //!
 //! Paths, link targets and owner names are the archive's bytes. The caller
 //! decides which paths are acceptable (an absolute one, or one with a `..`
-//! component), and everything about writing members to a filesystem.
+//! component), and everything about writing members to a filesystem. That
+//! includes what an archive holding two members at one path becomes: the
+//! reader yields both.
 //!
 //! # Features
 //!

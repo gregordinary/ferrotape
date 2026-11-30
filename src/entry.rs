@@ -14,7 +14,14 @@ use crate::sparse::Sparse;
 ///
 /// Paths, link targets and owner names are the archive's bytes: nothing is
 /// decoded or checked as a path. The caller decides whether an absolute path
-/// or a `..` component is acceptable.
+/// or a `..` component is acceptable. None of them holds a NUL byte: a name
+/// ends at one, and a pax record of a name holding one is refused
+/// ([`ErrorKind::PaxNul`](crate::ErrorKind::PaxNul)).
+///
+/// An archive can hold several members at one path. The reader yields each, in
+/// the archive's order, and an extractor that writes each over the last keeps
+/// the last one's. A caller that looks a member up by its path does as the
+/// extractor it stands in for does.
 #[derive(Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Entry {
@@ -43,7 +50,8 @@ pub struct Entry {
 
 impl Entry {
     /// The member's path: a pax `path` record, a GNU long name, or the
-    /// header's own name and, in a POSIX header, its prefix. Never empty.
+    /// header's own name and, in a POSIX header, its prefix. Never empty, and
+    /// holding no NUL.
     ///
     /// A global `path` record is the member's path where the reader applies
     /// global headers ([`GlobalHeaders::Apply`](crate::GlobalHeaders::Apply))
@@ -54,7 +62,8 @@ impl Entry {
     }
 
     /// A link's target: a pax `linkpath` record, a GNU long link, or the
-    /// header's own link name. Empty where the archive states none.
+    /// header's own link name. Empty where the archive states none, and
+    /// holding no NUL.
     #[must_use]
     pub fn link_target(&self) -> &[u8] {
         self.link_target.bytes(&self.header)
@@ -110,7 +119,8 @@ impl Entry {
     }
 
     /// The owning user's name: a pax `uname` record, or the header's own.
-    /// Empty where the archive states none, as a v7 header cannot.
+    /// Empty where the archive states none, as a v7 header cannot, and holding
+    /// no NUL.
     ///
     /// Extracting as root, GNU tar, bsdtar and Python set the owner by a name
     /// the system knows, and by the [id](Self::uid) otherwise. At
@@ -123,7 +133,8 @@ impl Entry {
     }
 
     /// The owning group's name: a pax `gname` record, or the header's own.
-    /// Empty where the archive states none, as a v7 header cannot.
+    /// Empty where the archive states none, as a v7 header cannot, and holding
+    /// no NUL.
     ///
     /// Extracting as root, GNU tar, bsdtar and Python set the group by a name
     /// the system knows, and by the [id](Self::gid) otherwise. At
