@@ -793,7 +793,7 @@ impl fmt::Display for TextField {
 
 /// Why a [`Header`] cannot be encoded: a field that no encoding writes so
 /// that it reads back as set.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum HeaderError {
     /// The path is empty.
@@ -875,6 +875,59 @@ pub enum HeaderError {
     /// The pax extended header the fields need is larger than a reader reads
     /// by default ([`Limits::metadata`](crate::Limits::metadata)).
     MetadataTooLarge,
+}
+
+impl fmt::Debug for HeaderError {
+    /// As derived, but for byte strings, which are shown as text.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            HeaderError::EmptyPath => f.write_str("EmptyPath"),
+            HeaderError::EmptyLinkTarget => f.write_str("EmptyLinkTarget"),
+            HeaderError::Nul(value) => f.debug_tuple("Nul").field(value).finish(),
+            HeaderError::TrailingSlash => f.write_str("TrailingSlash"),
+            HeaderError::Mode(value) => f.debug_tuple("Mode").field(value).finish(),
+            HeaderError::SizeOutOfRange(value) => {
+                f.debug_tuple("SizeOutOfRange").field(value).finish()
+            }
+            HeaderError::FractionBeforeEpoch(value) => {
+                f.debug_tuple("FractionBeforeEpoch").field(value).finish()
+            }
+            HeaderError::TimeOutOfRange(value) => {
+                f.debug_tuple("TimeOutOfRange").field(value).finish()
+            }
+            HeaderError::DeviceOutOfRange { major, minor } => f
+                .debug_struct("DeviceOutOfRange")
+                .field("major", major)
+                .field("minor", minor)
+                .finish(),
+            HeaderError::XattrName { name } => f
+                .debug_struct("XattrName")
+                .field("name", &Escaped(name))
+                .finish(),
+            HeaderError::EmptyXattr { name } => f
+                .debug_struct("EmptyXattr")
+                .field("name", &Escaped(name))
+                .finish(),
+            HeaderError::RepeatedXattr { name } => f
+                .debug_struct("RepeatedXattr")
+                .field("name", &Escaped(name))
+                .finish(),
+            HeaderError::Keyword { keyword } => f
+                .debug_struct("Keyword")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            HeaderError::ReservedKeyword { keyword } => f
+                .debug_struct("ReservedKeyword")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            HeaderError::RepeatedKeyword { keyword } => f
+                .debug_struct("RepeatedKeyword")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            HeaderError::DefaultAclWithoutDirectory => f.write_str("DefaultAclWithoutDirectory"),
+            HeaderError::MetadataTooLarge => f.write_str("MetadataTooLarge"),
+        }
+    }
 }
 
 impl fmt::Display for HeaderError {

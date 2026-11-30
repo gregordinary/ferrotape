@@ -765,6 +765,14 @@ fn an_extended_header_a_reader_would_refuse_by_default_is_refused() {
 
 #[test]
 fn errors_read_as_text() {
+    let err = HeaderError::ReservedKeyword {
+        keyword: b"path".to_vec(),
+    };
+    assert_eq!(format!("{err:?}"), r#"ReservedKeyword { keyword: "path" }"#);
+    assert_eq!(
+        format!("{:?}", HeaderError::Nul(TextField::Path)),
+        "Nul(Path)"
+    );
     assert_eq!(
         HeaderError::Nul(TextField::LinkTarget).to_string(),
         "the link target holds a NUL"

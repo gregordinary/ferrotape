@@ -1535,3 +1535,33 @@ fn a_regular_member_named_as_a_directory_carries_only_records_every_reader_reads
          over its type at offset 1024",
     );
 }
+
+#[test]
+fn an_error_debugs_its_byte_strings_as_text() {
+    let kind = ErrorKind::RepeatedKeyword {
+        keyword: b"k\xff\"".to_vec(),
+    };
+    assert_eq!(
+        format!("{kind:?}"),
+        r#"RepeatedKeyword { keyword: "k\xff\"" }"#
+    );
+    assert_eq!(
+        format!("{:?}", ErrorKind::HardLinkWithoutTarget),
+        "HardLinkWithoutTarget"
+    );
+    assert_eq!(
+        format!("{:?}", ErrorKind::MetadataLimit { size: 2, limit: 1 }),
+        "MetadataLimit { size: 2, limit: 1 }"
+    );
+    assert_eq!(
+        format!("{:?}", ErrorKind::Sparse(ferrotape::SparseFlaw::End)),
+        "Sparse(End)"
+    );
+    // An error's own output, as `unwrap` prints it, holds its kind's.
+    let archive = Tar::new()
+        .pax(b'x', &pax_records(&[(b"k", b"1"), (b"k", b"2")]))
+        .file("f", b"")
+        .finish();
+    let err = first_at(&archive, Level::Strict).unwrap_err();
+    assert!(format!("{err:?}").contains(r#"keyword: "k""#), "{err:?}");
+}

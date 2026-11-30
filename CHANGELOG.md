@@ -57,6 +57,8 @@ does.
   and in 0.1.0 up to nine. A format 1.0 map takes up to eight
   times its own size, and in 0.1.0 up to twelve. `Limits::metadata` documents
   both.
+- `ErrorKind` and `HeaderError` debug their byte strings as escaped text, such
+  as `RepeatedKeyword { keyword: "k" }`, rather than as lists of numbers.
 
 ### Fixed
 

@@ -111,6 +111,8 @@ pub ferrotape::ErrorKind::XattrConflict
 pub ferrotape::ErrorKind::XattrConflict::keyword: alloc::vec::Vec<u8>
 pub ferrotape::ErrorKind::XattrName
 pub ferrotape::ErrorKind::XattrName::keyword: alloc::vec::Vec<u8>
+impl core::fmt::Debug for ferrotape::ErrorKind
+pub fn ferrotape::ErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for ferrotape::ErrorKind
 pub fn ferrotape::ErrorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Freeze for ferrotape::ErrorKind
@@ -158,6 +160,8 @@ pub ferrotape::HeaderError::TrailingSlash
 pub ferrotape::HeaderError::XattrName
 pub ferrotape::HeaderError::XattrName::name: alloc::vec::Vec<u8>
 impl core::error::Error for ferrotape::HeaderError
+impl core::fmt::Debug for ferrotape::HeaderError
+pub fn ferrotape::HeaderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for ferrotape::HeaderError
 pub fn ferrotape::HeaderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Freeze for ferrotape::HeaderError

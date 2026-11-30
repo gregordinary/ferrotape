@@ -9,6 +9,7 @@ use core::fmt;
 use std::io;
 
 use crate::entry::EntryKind;
+use crate::escaped::Escaped;
 
 /// Why reading an archive failed, and where.
 ///
@@ -165,7 +166,7 @@ impl From<Error> for io::Error {
 /// variant's documentation says what the readers disagree about. The readers
 /// are GNU tar, bsdtar, Go's `archive/tar` and Python's `tarfile`, which
 /// ferrotape is measured against.
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
     /// Reading the source failed. The error's
@@ -701,6 +702,149 @@ pub enum ErrorKind {
     /// end with `cat` are refused for it. The offset is that of the first
     /// byte that is not zero.
     TrailingData,
+}
+
+impl fmt::Debug for ErrorKind {
+    /// As derived, but for byte strings, which are shown as text.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ErrorKind::Io => f.write_str("Io"),
+            ErrorKind::NotATar => f.write_str("NotATar"),
+            ErrorKind::Truncated(value) => f.debug_tuple("Truncated").field(value).finish(),
+            ErrorKind::Checksum => f.write_str("Checksum"),
+            ErrorKind::NotAHeader => f.write_str("NotAHeader"),
+            ErrorKind::HeaderField { field, problem } => f
+                .debug_struct("HeaderField")
+                .field("field", field)
+                .field("problem", problem)
+                .finish(),
+            ErrorKind::PaxFraming(value) => f.debug_tuple("PaxFraming").field(value).finish(),
+            ErrorKind::PaxValue { keyword, problem } => f
+                .debug_struct("PaxValue")
+                .field("keyword", keyword)
+                .field("problem", problem)
+                .finish(),
+            ErrorKind::EmptyPaxValue { keyword } => f
+                .debug_struct("EmptyPaxValue")
+                .field("keyword", keyword)
+                .finish(),
+            ErrorKind::PaxNul { keyword } => {
+                f.debug_struct("PaxNul").field("keyword", keyword).finish()
+            }
+            ErrorKind::RepeatedKeyword { keyword } => f
+                .debug_struct("RepeatedKeyword")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            ErrorKind::RepeatedMetadata(value) => {
+                f.debug_tuple("RepeatedMetadata").field(value).finish()
+            }
+            ErrorKind::LongNameNul(value) => f.debug_tuple("LongNameNul").field(value).finish(),
+            ErrorKind::MetadataOverrun(value) => {
+                f.debug_tuple("MetadataOverrun").field(value).finish()
+            }
+            ErrorKind::EmptyMetadata(value) => f.debug_tuple("EmptyMetadata").field(value).finish(),
+            ErrorKind::MetadataWithoutMagic(value) => {
+                f.debug_tuple("MetadataWithoutMagic").field(value).finish()
+            }
+            ErrorKind::LongNameConflict { keyword } => f
+                .debug_struct("LongNameConflict")
+                .field("keyword", keyword)
+                .finish(),
+            ErrorKind::XattrName { keyword } => f
+                .debug_struct("XattrName")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            ErrorKind::SelinuxConflict => f.write_str("SelinuxConflict"),
+            ErrorKind::DeviceConflict => f.write_str("DeviceConflict"),
+            ErrorKind::UnknownCharset { value } => f
+                .debug_struct("UnknownCharset")
+                .field("value", &Escaped(value))
+                .finish(),
+            ErrorKind::SpecialBitsWithAcl => f.write_str("SpecialBitsWithAcl"),
+            ErrorKind::OwnerName { keyword } => f
+                .debug_struct("OwnerName")
+                .field("keyword", keyword)
+                .finish(),
+            ErrorKind::FractionBeforeEpoch { keyword } => f
+                .debug_struct("FractionBeforeEpoch")
+                .field("keyword", keyword)
+                .finish(),
+            ErrorKind::EmptyXattr { keyword } => f
+                .debug_struct("EmptyXattr")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            ErrorKind::XattrConflict { keyword } => f
+                .debug_struct("XattrConflict")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            ErrorKind::GlobalBetweenMetadata => f.write_str("GlobalBetweenMetadata"),
+            ErrorKind::GlobalRecord { keyword } => f
+                .debug_struct("GlobalRecord")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            ErrorKind::SecondGlobal => f.write_str("SecondGlobal"),
+            ErrorKind::SolarisExtendedHeader => f.write_str("SolarisExtendedHeader"),
+            ErrorKind::SolarisAcl => f.write_str("SolarisAcl"),
+            ErrorKind::VolumeContinuation => f.write_str("VolumeContinuation"),
+            ErrorKind::VolumeLabel => f.write_str("VolumeLabel"),
+            ErrorKind::PrefixArea => f.write_str("PrefixArea"),
+            ErrorKind::UnknownMagic => f.write_str("UnknownMagic"),
+            ErrorKind::PrefixSlash => f.write_str("PrefixSlash"),
+            ErrorKind::StarPrefix => f.write_str("StarPrefix"),
+            ErrorKind::EmptyName => f.write_str("EmptyName"),
+            ErrorKind::HardLinkWithoutTarget => f.write_str("HardLinkWithoutTarget"),
+            ErrorKind::DirectoryWithData => f.write_str("DirectoryWithData"),
+            ErrorKind::DirectoryWithRecord { keyword } => f
+                .debug_struct("DirectoryWithRecord")
+                .field("keyword", &Escaped(keyword))
+                .finish(),
+            ErrorKind::UnknownTypeSlash { typeflag } => f
+                .debug_struct("UnknownTypeSlash")
+                .field("typeflag", typeflag)
+                .finish(),
+            ErrorKind::SizeWithoutData { kind } => f
+                .debug_struct("SizeWithoutData")
+                .field("kind", kind)
+                .finish(),
+            ErrorKind::TargetWithoutLink { kind } => f
+                .debug_struct("TargetWithoutLink")
+                .field("kind", kind)
+                .finish(),
+            ErrorKind::DefaultAclWithoutDirectory { kind } => f
+                .debug_struct("DefaultAclWithoutDirectory")
+                .field("kind", kind)
+                .finish(),
+            ErrorKind::SparseFields => f.write_str("SparseFields"),
+            ErrorKind::RealSizeRecord => f.write_str("RealSizeRecord"),
+            ErrorKind::HolesRecord => f.write_str("HolesRecord"),
+            ErrorKind::Sparse(value) => f.debug_tuple("Sparse").field(value).finish(),
+            ErrorKind::MetadataLimit { size, limit } => f
+                .debug_struct("MetadataLimit")
+                .field("size", size)
+                .field("limit", limit)
+                .finish(),
+            ErrorKind::GlobalValueLimit {
+                keyword,
+                size,
+                limit,
+            } => f
+                .debug_struct("GlobalValueLimit")
+                .field("keyword", keyword)
+                .field("size", size)
+                .field("limit", limit)
+                .finish(),
+            ErrorKind::EntryLimit { size, limit } => f
+                .debug_struct("EntryLimit")
+                .field("size", size)
+                .field("limit", limit)
+                .finish(),
+            ErrorKind::TrailingLimit { limit } => f
+                .debug_struct("TrailingLimit")
+                .field("limit", limit)
+                .finish(),
+            ErrorKind::TrailingData => f.write_str("TrailingData"),
+        }
+    }
 }
 
 impl fmt::Display for ErrorKind {
