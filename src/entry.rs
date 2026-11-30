@@ -3,6 +3,10 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt;
+#[cfg(feature = "std")]
+use core::time::Duration;
+#[cfg(feature = "std")]
+use std::time::SystemTime;
 
 use crate::escaped::Escaped;
 use crate::header::BLOCK;
@@ -404,6 +408,23 @@ impl fmt::Display for EntryKind {
 /// nanoseconds. A pax time more precise than a nanosecond is rounded down to
 /// one.
 /// Timestamps order chronologically.
+///
+/// With the `std` feature, a timestamp converts to and from a
+/// [`SystemTime`](std::time::SystemTime), as a file's times are read and set:
+///
+/// ```
+/// use std::time::{Duration, SystemTime};
+///
+/// use ferrotape::Timestamp;
+///
+/// # #[cfg(feature = "std")] {
+/// let before = SystemTime::UNIX_EPOCH - Duration::from_millis(1500);
+/// let timestamp = Timestamp::try_from(before)?;
+/// assert_eq!((timestamp.secs(), timestamp.nanos()), (-2, 500_000_000));
+/// assert_eq!(SystemTime::try_from(timestamp)?, before);
+/// # }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Timestamp {
     secs: i64,
@@ -439,3 +460,106 @@ impl Timestamp {
         self.nanos
     }
 }
+
+/// A second, in nanoseconds.
+const SECOND: u32 = 1_000_000_000;
+
+impl fmt::Display for Timestamp {
+    /// The seconds since the epoch as a decimal number, with a fraction where
+    /// there is one, in as few digits as hold it. Examples are `1700000000`
+    /// and `1700000000.25`, and `-1.5` for a second and a half before 1970. A
+    /// pax record spells a time so.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Before 1970 the nanoseconds count forward from the second below, and
+        // the number's fraction counts back from the epoch.
+        let (whole, fraction) = match (self.secs < 0, SECOND.checked_sub(self.nanos)) {
+            (true, Some(back)) if self.nanos > 0 => {
+                (self.secs.unsigned_abs().saturating_sub(1), back)
+            }
+            _ => (self.secs.unsigned_abs(), self.nanos),
+        };
+        if self.secs < 0 {
+            f.write_str("-")?;
+        }
+        write!(f, "{whole}")?;
+        if fraction == 0 {
+            return Ok(());
+        }
+        let mut digits = fraction;
+        let mut width = 9usize;
+        while digits.is_multiple_of(10) {
+            digits /= 10;
+            width = width.saturating_sub(1);
+        }
+        write!(f, ".{digits:0width$}")
+    }
+}
+
+#[cfg(feature = "std")]
+impl TryFrom<SystemTime> for Timestamp {
+    type Error = TimeRangeError;
+
+    /// The instant `time` is. Every time a file can have converts: the seconds
+    /// an `i64` does not hold are 292 billion years from 1970.
+    fn try_from(time: SystemTime) -> Result<Timestamp, TimeRangeError> {
+        let read = match time.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(after) => i64::try_from(after.as_secs())
+                .ok()
+                .map(|secs| (secs, after.subsec_nanos())),
+            Err(before) => {
+                let before = before.duration();
+                let secs = 0i64.checked_sub_unsigned(before.as_secs());
+                // The nanoseconds count forward from the second below.
+                match SECOND.checked_sub(before.subsec_nanos()) {
+                    Some(nanos) if nanos < SECOND => secs
+                        .and_then(|secs| secs.checked_sub(1))
+                        .map(|secs| (secs, nanos)),
+                    _ => secs.map(|secs| (secs, 0)),
+                }
+            }
+        };
+        read.and_then(|(secs, nanos)| Timestamp::new(secs, nanos))
+            .ok_or(TimeRangeError(()))
+    }
+}
+
+#[cfg(feature = "std")]
+impl TryFrom<Timestamp> for SystemTime {
+    type Error = TimeRangeError;
+
+    /// The time at `timestamp`, as finely as the platform's clock holds it:
+    /// to the nanosecond on Unix, and to 100 nanoseconds on Windows.
+    ///
+    /// # Errors
+    ///
+    /// [`TimeRangeError`] where the platform's clock does not reach it. An
+    /// archive can state any time an `i64` of seconds holds. Windows counts
+    /// from 1601, and a 32-bit clock ends in 2038.
+    fn try_from(timestamp: Timestamp) -> Result<SystemTime, TimeRangeError> {
+        let whole = Duration::from_secs(timestamp.secs.unsigned_abs());
+        let second = if timestamp.secs < 0 {
+            SystemTime::UNIX_EPOCH.checked_sub(whole)
+        } else {
+            SystemTime::UNIX_EPOCH.checked_add(whole)
+        };
+        second
+            .and_then(|second| second.checked_add(Duration::from_nanos(timestamp.nanos.into())))
+            .ok_or(TimeRangeError(()))
+    }
+}
+
+/// A time one of [`Timestamp`] and [`SystemTime`] holds, and the other does
+/// not.
+#[cfg(feature = "std")]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TimeRangeError(());
+
+#[cfg(feature = "std")]
+impl fmt::Display for TimeRangeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the time is out of range")
+    }
+}
+
+#[cfg(feature = "std")]
+impl core::error::Error for TimeRangeError {}

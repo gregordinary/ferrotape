@@ -208,7 +208,7 @@ input that fails is saved under `fuzz/artifacts/` and replays with
   documented and configurable. Reading takes time linear in the archive,
   apart from sorting a pax extended header's records to compare them (n log n
   in the header's length). Nothing recurses on the archive.
-- **`std` for I/O only.** Items the standard library re-exports from `core`
+- **`std` for I/O and the system's clock only.** Items the standard library re-exports from `core`
   and `alloc` are named from those crates, as lints require. Paths and names
   are bytes: nothing in the API is an `OsStr` or a `Path`.
 - **Room to grow.** A public struct or enum that can gain a field or variant

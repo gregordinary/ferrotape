@@ -370,11 +370,14 @@
 //!
 //! # Features
 //!
-//! `std`, on by default, holds what reads and writes through `std::io`:
+//! `std`, on by default, holds what reads and writes through `std::io`, and
+//! what converts a time to the system's:
 //!
 //! - [`Reader`] and [`Data`]
 //! - [`Writer`] and [`WriteError`]
 //! - The conversions of [`Error`] and `WriteError` into `io::Error`
+//! - The conversions between [`Timestamp`] and `SystemTime`, and their
+//!   [`TimeRangeError`]
 //!
 //! Without it, the library needs only `core` and `alloc`. It reads archives
 //! through [`Decoder`] and encodes headers with [`Header::encode`], and
@@ -440,6 +443,8 @@ mod writer;
 
 pub use decoder::{Chunk, Decoder, Step};
 pub use encode::{Header, HeaderError, TextField};
+#[cfg(feature = "std")]
+pub use entry::TimeRangeError;
 pub use entry::{Entry, EntryKind, Timestamp};
 pub use error::{
     Error, ErrorKind, HeaderField, Keyword, Metadata, Numeric, PaxFraming, SparseFlaw, Truncation,

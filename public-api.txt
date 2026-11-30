@@ -564,12 +564,31 @@ impl core::marker::Unpin for ferrotape::Sparse
 impl core::marker::UnsafeUnpin for ferrotape::Sparse
 impl core::panic::unwind_safe::RefUnwindSafe for ferrotape::Sparse
 impl core::panic::unwind_safe::UnwindSafe for ferrotape::Sparse
+pub struct ferrotape::TimeRangeError(_)
+impl core::error::Error for ferrotape::TimeRangeError
+impl core::fmt::Display for ferrotape::TimeRangeError
+pub fn ferrotape::TimeRangeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for ferrotape::TimeRangeError
+impl core::marker::Send for ferrotape::TimeRangeError
+impl core::marker::Sync for ferrotape::TimeRangeError
+impl core::marker::Unpin for ferrotape::TimeRangeError
+impl core::marker::UnsafeUnpin for ferrotape::TimeRangeError
+impl core::panic::unwind_safe::RefUnwindSafe for ferrotape::TimeRangeError
+impl core::panic::unwind_safe::UnwindSafe for ferrotape::TimeRangeError
 pub struct ferrotape::Timestamp
 impl ferrotape::Timestamp
 pub fn ferrotape::Timestamp::from_secs(i64) -> ferrotape::Timestamp
 pub fn ferrotape::Timestamp::nanos(&self) -> u32
 pub fn ferrotape::Timestamp::new(i64, u32) -> core::option::Option<ferrotape::Timestamp>
 pub fn ferrotape::Timestamp::secs(&self) -> i64
+impl core::convert::TryFrom<ferrotape::Timestamp> for std::time::SystemTime
+pub type std::time::SystemTime::Error = ferrotape::TimeRangeError
+pub fn std::time::SystemTime::try_from(ferrotape::Timestamp) -> core::result::Result<std::time::SystemTime, ferrotape::TimeRangeError>
+impl core::convert::TryFrom<std::time::SystemTime> for ferrotape::Timestamp
+pub type ferrotape::Timestamp::Error = ferrotape::TimeRangeError
+pub fn ferrotape::Timestamp::try_from(std::time::SystemTime) -> core::result::Result<ferrotape::Timestamp, ferrotape::TimeRangeError>
+impl core::fmt::Display for ferrotape::Timestamp
+pub fn ferrotape::Timestamp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Freeze for ferrotape::Timestamp
 impl core::marker::Send for ferrotape::Timestamp
 impl core::marker::Sync for ferrotape::Timestamp

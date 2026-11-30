@@ -19,6 +19,11 @@ version, with an entry here.
 - `Writer::abandon`, which returns the destination in any state, without
   flushing it or writing the end marker. After a failed `append`, `finish` and
   `into_inner` drop it.
+- `TryFrom` both ways between `Timestamp` and `std::time::SystemTime`, with
+  the `std` feature. `TimeRangeError` is a time one holds and the other does
+  not.
+- `Display` for `Timestamp`: the seconds since the epoch, with a fraction where
+  there is one.
 
 ### Changed
 
