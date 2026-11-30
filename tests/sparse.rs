@@ -1010,9 +1010,24 @@ fn the_pax_forms_keep_their_own_records() {
             assert_eq!(got, Err(ErrorKind::Sparse(flaw)), "{extra:?}");
         }
     }
-    let mut empty = base.to_vec();
-    empty[3] = (b"GNU.sparse.map", b"1024,,2560,512,4096,0");
-    assert_eq!(refusal_only(&build(&empty)), SparseFlaw::Number);
+    for (map, flaw) in [
+        (&b"1024,,2560,512,4096,0"[..], SparseFlaw::Number),
+        (b"1024,512,2560,512,4096,0,", SparseFlaw::Number),
+        // A number left over, the count that of the pairs before it.
+        (b"1024,512,2560,512,4096,0,4096", SparseFlaw::Count),
+        (b"1024,512,2560,512,4096", SparseFlaw::Count),
+        // A number that does not read comes before one left over.
+        (b"1024,512,x", SparseFlaw::Number),
+    ] {
+        let mut records = base.to_vec();
+        records[3] = (b"GNU.sparse.map", map);
+        assert_eq!(
+            refusal_only(&build(&records)),
+            flaw,
+            "{}",
+            map.escape_ascii()
+        );
+    }
     // Format 0.0's pairs, a length before its offset.
     let pairs: [Record; 8] = [
         (b"GNU.sparse.size", b"4096"),
@@ -1025,6 +1040,21 @@ fn the_pax_forms_keep_their_own_records() {
         (b"GNU.sparse.numbytes", b"0"),
     ];
     assert_eq!(refusal_only(&build(&pairs)), SparseFlaw::Count);
+    // An offset after the last pair, and a length where none is waited for,
+    // the count that of the pairs before either.
+    for extra in [
+        (&b"GNU.sparse.offset"[..], &b"4096"[..]),
+        (b"GNU.sparse.numbytes", b"0"),
+    ] {
+        let mut left = pairs.to_vec();
+        left.swap(2, 3);
+        assert!(read_first_only(&build(&left)).is_ok());
+        left.push(extra);
+        assert_eq!(refusal_only(&build(&left)), SparseFlaw::Count);
+        // Nor does a count of one more make a pair of it.
+        left[1] = (b"GNU.sparse.numblocks", b"4");
+        assert_eq!(refusal_only(&build(&left)), SparseFlaw::Count);
+    }
 }
 
 #[test]

@@ -9,7 +9,7 @@ use crate::header::BLOCK;
 use crate::parser::{self, Parser, Request};
 use crate::pax::PaxRecords;
 use crate::settings::{GlobalHeaders, Level, Limits};
-use crate::sparse::Region;
+use crate::sparse::{Region, Sparse};
 
 /// [`BLOCK`] as the type sizes and offsets are counted in.
 const BLOCK_LEN: u64 = BLOCK as u64;
@@ -237,8 +237,11 @@ impl Member {
 /// which both [`Decoder::data`] and [`Decoder::stored_data`] move.
 #[derive(Debug)]
 struct Expand {
+    /// The map's regions that hold data. An empty region has nothing to
+    /// deliver, whether it ends the file or lies inside a hole, with the data
+    /// of later regions after it.
     regions: Vec<Region>,
-    /// The first region that holds data past `position`.
+    /// The first region that does not end at or before `position`.
     next: usize,
     position: u64,
     real_size: u64,
@@ -255,16 +258,27 @@ enum Piece {
 }
 
 impl Expand {
+    /// The start of the file `map` describes.
+    fn new(map: &Sparse) -> Expand {
+        let data = || map.regions().iter().filter(|region| region.length > 0);
+        let mut regions = Vec::with_capacity(data().count());
+        regions.extend(data().copied());
+        Expand {
+            regions,
+            next: 0,
+            position: 0,
+            real_size: map.real_size(),
+        }
+    }
+
     /// What a read delivers next: the file with its holes, or, where
     /// `stored`, its regions alone, the holes passed over. Asked twice
     /// without the position moving, it answers the same.
     fn next(&mut self, stored: bool) -> Piece {
-        // An empty region is passed over wherever it lies. One inside a hole
-        // is ahead of the position, with the data of later regions after it.
         while self
             .regions
             .get(self.next)
-            .is_some_and(|region| region.length == 0 || region.end() <= self.position)
+            .is_some_and(|region| region.end() <= self.position)
         {
             self.next = self.next.saturating_add(1);
         }
@@ -776,12 +790,7 @@ impl Decoder {
                     // 2^64 is a multiple of it, so the negation's remainder is
                     // that distance.
                     padding: stored.wrapping_neg() % BLOCK_LEN,
-                    expand: entry.sparse().map(|map| Expand {
-                        regions: map.regions().to_vec(),
-                        next: 0,
-                        position: 0,
-                        real_size: map.real_size(),
-                    }),
+                    expand: entry.sparse().map(Expand::new),
                     asked: Chunk::End,
                 });
                 if self.finish.is_some() {

@@ -19,13 +19,17 @@ pub struct Limits {
     /// memory whole, and one larger is refused with
     /// [`ErrorKind::MetadataLimit`](crate::ErrorKind::MetadataLimit) before
     /// any of it is read. Reading at [`Level::Strict`] indexes an extended
-    /// header's records to compare them, which holds up to about six times
-    /// the header's size again while it does.
+    /// header's records to compare them. The index holds up to about six and a
+    /// half times the header's size again.
     ///
     /// It limits a sparse member's map as well, as Go refuses a map past 1 MiB
     /// ([`SparseFlaw::MapLimit`](crate::SparseFlaw::MapLimit)). The map's
     /// blocks count: an old GNU header and its extension blocks, or a format
     /// 1.0 map's blocks. A map in pax records is within its extended header.
+    /// The map is held as its [`Region`](crate::Region)s, at both levels.
+    /// Those take up to four times the size of a map in an extended header,
+    /// beside the header. They take up to four times the size of a format 1.0
+    /// map, and up to eight while it is read.
     ///
     /// 1 MiB by default. Real metadata members are at most a few kilobytes.
     /// What the reader holds for a member's metadata, its indexes included,
@@ -43,10 +47,11 @@ impl Default for Limits {
 
 impl Limits {
     /// [`metadata`](Self::metadata), at most a sixteenth of the largest
-    /// allocation the target allows. What the reader builds from a metadata
-    /// member is at most about six times its size. A buffer that doubles as
-    /// it grows asks for twice what it holds. So no allocation it asks for is
-    /// larger than one can be.
+    /// allocation the target allows. The largest single allocation made from a
+    /// metadata member is the index of a header's records. It is about six and
+    /// a half times the header's size. A map's regions take four times
+    /// the map's. A buffer that doubles as it grows asks for twice what it
+    /// holds. So no allocation it asks for is larger than one can be.
     pub(crate) fn metadata_bound(&self) -> u64 {
         self.metadata.min(allocation_bound() / 8)
     }

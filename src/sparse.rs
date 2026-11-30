@@ -45,6 +45,9 @@ pub(crate) fn repeats(keyword: &[u8]) -> bool {
 /// fails on one longer, leading zeros included, where the others read it.
 const MAP_DIGITS: usize = 19;
 
+/// The regions [`MapReader`] first makes room for.
+const LEAST_ROOM: usize = 32;
+
 /// Where an old GNU sparse header keeps its four slots, its extension flag
 /// and the file's real size.
 const HEADER_SLOTS: core::ops::Range<usize> = 386..482;
@@ -300,9 +303,9 @@ pub(crate) struct PaxSparse {
 /// reader takes it. Any other record is given once.
 pub(crate) fn pax(records: &PaxRecords) -> Result<Option<PaxSparse>, SparseFlaw> {
     let mut seen = Seen::default();
-    let mut pairs: Vec<u64> = Vec::new();
-    // Whether the next 0.0 record is an offset rather than a length.
-    let mut offset_next = true;
+    // Format 0.0's regions, and the offset read whose length has not been.
+    let mut pairs: Vec<Region> = Vec::new();
+    let mut offset: Option<u64> = None;
     let mut any = false;
     for (keyword, value) in records.iter() {
         let Some(key) = keyword.strip_prefix(PREFIX) else {
@@ -317,28 +320,28 @@ pub(crate) fn pax(records: &PaxRecords) -> Result<Option<PaxSparse>, SparseFlaw>
             b"map" => once(&mut seen.map, value)?,
             b"name" => seen.name = Some(value),
             b"realsize" => seen.realsize = Some(value),
-            b"offset" | b"numbytes" => {
-                if (key == b"offset") != offset_next {
-                    return Err(SparseFlaw::Count);
-                }
-                offset_next = !offset_next;
-                pairs.push(decimal(value)?);
-            }
+            b"offset" if offset.is_some() => return Err(SparseFlaw::Count),
+            b"offset" => offset = Some(decimal(value)?),
+            b"numbytes" => pairs.push(Region {
+                offset: offset.take().ok_or(SparseFlaw::Count)?,
+                length: decimal(value)?,
+            }),
             _ => return Err(SparseFlaw::Records),
         }
     }
     if !any {
         return Ok(None);
     }
+    let paired = !pairs.is_empty() || offset.is_some();
     let name = seen.name.map(<[u8]>::to_vec);
-    let form = if seen.major.is_some() || seen.minor.is_some() {
+    // The map, or `None` where one of its numbers is left over.
+    let map = if seen.major.is_some() || seen.minor.is_some() {
         if seen.major != Some(b"1".as_slice())
             || seen.minor != Some(b"0".as_slice())
             || seen.size.is_some()
             || seen.numblocks.is_some()
             || seen.map.is_some()
-            || !pairs.is_empty()
-            || !offset_next
+            || paired
         {
             return Err(SparseFlaw::Records);
         }
@@ -349,24 +352,22 @@ pub(crate) fn pax(records: &PaxRecords) -> Result<Option<PaxSparse>, SparseFlaw>
             real_size,
         }));
     } else if let Some(map) = seen.map {
-        if !pairs.is_empty() || !offset_next {
+        if paired {
             return Err(SparseFlaw::Records);
         }
-        map.split(|byte| *byte == b',')
-            .map(decimal)
-            .collect::<Result<Vec<u64>, SparseFlaw>>()?
+        map_record(map)?
     } else {
-        if !offset_next {
+        if offset.is_some() {
             return Err(SparseFlaw::Count);
         }
-        pairs
+        Some(pairs)
     };
     if seen.realsize.is_some() {
         return Err(SparseFlaw::Records);
     }
     let real_size = decimal(seen.size.ok_or(SparseFlaw::Records)?)?;
     let numblocks = decimal(seen.numblocks.ok_or(SparseFlaw::Records)?)?;
-    let regions = regions_of(&form)?;
+    let regions = map.ok_or(SparseFlaw::Count)?;
     if u64::try_from(regions.len()).ok() != Some(numblocks) {
         return Err(SparseFlaw::Count);
     }
@@ -397,17 +398,26 @@ fn once<'a>(slot: &mut Option<&'a [u8]>, value: &'a [u8]) -> Result<(), SparseFl
     Ok(())
 }
 
-/// Numbers in pairs, offset then length, as regions. Refused where one is
-/// left over.
-fn regions_of(numbers: &[u64]) -> Result<Vec<Region>, SparseFlaw> {
-    let (pairs, rest) = numbers.as_chunks::<2>();
-    if !rest.is_empty() {
-        return Err(SparseFlaw::Count);
+/// The regions of a format 0.1 map: numbers with a comma between each two,
+/// offset then length. `None` where a number is left over.
+///
+/// The room made is for the numbers the map holds, counted first, so what is
+/// held is at most four times the map's bytes.
+fn map_record(map: &[u8]) -> Result<Option<Vec<Region>>, SparseFlaw> {
+    let commas = map.iter().filter(|byte| **byte == b',').count();
+    let mut regions = Vec::with_capacity(commas.div_ceil(2));
+    let mut numbers = map.split(|byte| *byte == b',').map(decimal);
+    while let Some(offset) = numbers.next() {
+        let offset = offset?;
+        let Some(length) = numbers.next() else {
+            return Ok(None);
+        };
+        regions.push(Region {
+            offset,
+            length: length?,
+        });
     }
-    Ok(pairs
-        .iter()
-        .map(|&[offset, length]| Region { offset, length })
-        .collect())
+    Ok(Some(regions))
 }
 
 /// A number in a record or a 0.1 map: decimal digits alone, at least one,
@@ -471,16 +481,30 @@ impl MapReader {
             match (self.count, self.offset.take()) {
                 (None, _) => self.count = Some(number),
                 (Some(_), None) => self.offset = Some(number),
-                (Some(_), Some(offset)) => self.regions.push(Region {
-                    offset,
-                    length: number,
-                }),
+                (Some(count), Some(offset)) => {
+                    if self.regions.len() == self.regions.capacity() {
+                        self.make_room(count);
+                    }
+                    self.regions.push(Region {
+                        offset,
+                        length: number,
+                    });
+                }
             }
         }
         if self.done() {
             return Ok(Some((core::mem::take(&mut self.regions), self.read)));
         }
         Ok(None)
+    }
+
+    /// Makes room for more regions, as many again as have been read, and no
+    /// more than the map's count leaves to read. The count is the map's claim
+    /// until the regions arrive, and the room is within twice those that have.
+    fn make_room(&mut self, count: u64) {
+        let read = self.regions.len();
+        let left = usize::try_from(count).map_or(usize::MAX, |count| count.saturating_sub(read));
+        self.regions.reserve_exact(left.min(read.max(LEAST_ROOM)));
     }
 
     /// Whether the count and every pair it promises have been read.
