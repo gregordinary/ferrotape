@@ -31,6 +31,16 @@ use crate::pax::PaxRecords;
 /// The prefix of the keywords that describe a pax sparse member.
 pub(crate) const PREFIX: &[u8] = b"GNU.sparse.";
 
+/// The keywords format 0.0 gives once for each region, in pairs.
+const OFFSET: &[u8] = b"GNU.sparse.offset";
+const NUMBYTES: &[u8] = b"GNU.sparse.numbytes";
+
+/// Whether `keyword` is one a format 0.0 member repeats, each time with
+/// another value.
+pub(crate) fn repeats(keyword: &[u8]) -> bool {
+    keyword == OFFSET || keyword == NUMBYTES
+}
+
 /// The most decimal digits a number in a format 1.0 map may have. GNU tar
 /// fails on one longer, leading zeros included, where the others read it.
 const MAP_DIGITS: usize = 19;

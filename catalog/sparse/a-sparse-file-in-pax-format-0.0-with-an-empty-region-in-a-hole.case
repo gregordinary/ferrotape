@@ -11,7 +11,7 @@ data "hello\n"
 end
 
 [verdict]
-strict: refused RepeatedKeyword at 0
+strict: refused Sparse(PaxForm) at 1024
 compatible: read
 
 [gnu-tar 1.35]

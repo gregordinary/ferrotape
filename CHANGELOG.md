@@ -45,6 +45,11 @@ does.
   (`ErrorKind::PaxValue`). bsdtar ignores such a record as malformed and takes
   the header's time, where 0.1.0 read it with GNU tar, Python and Go.
   `Header` refuses the time too (`HeaderError::TimeOutOfRange`).
+- At `Level::Strict`, a sparse member in GNU's pax format 0.0 is refused as
+  the other two pax formats are. The refusal is
+  `ErrorKind::Sparse(SparseFlaw::PaxForm)`, at the member's header. 0.1.0
+  refuses one of two or more regions as `ErrorKind::RepeatedKeyword`, at its
+  extended header. `Strict` reads nothing it did not.
 
 ### Fixed
 

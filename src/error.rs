@@ -256,6 +256,10 @@ pub enum ErrorKind {
     /// last. Otherwise, at [`Level::Compatible`](crate::Level::Compatible),
     /// the last is read. A keyword repeated with one value is read at both
     /// levels.
+    ///
+    /// `GNU.sparse.offset` and `GNU.sparse.numbytes`, which GNU's
+    /// sparse format 0.0 repeats for each region, do not count. Strict refuses
+    /// such a member as [`Sparse`](Self::Sparse)([`SparseFlaw::PaxForm`]).
     RepeatedKeyword {
         /// The keyword, as the archive spells it.
         keyword: Vec<u8>,

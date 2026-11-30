@@ -290,15 +290,53 @@ fn strict_reads_old_gnu_and_refuses_the_pax_forms() {
     assert_eq!((entry.size(), data.len() as u64), (REAL, REAL));
     for archive in [archive00(), archive01(), archive10()] {
         let err = read_first(&archive, Level::Strict).unwrap_err();
-        // Format 0.0 repeats its keywords, which Strict refuses first.
-        assert!(
-            matches!(
-                err.kind(),
-                ErrorKind::Sparse(SparseFlaw::PaxForm) | ErrorKind::RepeatedKeyword { .. }
-            ),
-            "{err}"
-        );
+        assert_eq!(err.kind(), &ErrorKind::Sparse(SparseFlaw::PaxForm));
     }
+}
+
+#[test]
+fn strict_reads_no_member_with_the_keywords_format_0_0_repeats() {
+    // The repeats Strict refuses in any other record. Whatever the rest of
+    // the header and the member are, one with these is refused.
+    let offset: Record = (b"GNU.sparse.offset", b"0");
+    let length: Record = (b"GNU.sparse.numbytes", b"0");
+    let other: Record = (b"GNU.sparse.offset", b"1");
+    let size: Record = (b"GNU.sparse.size", b"0");
+    let count: Record = (b"GNU.sparse.numblocks", b"2");
+    for records in [
+        &[offset, other][..],
+        &[offset, length, other, length],
+        &[size, count, offset, length, other, length],
+        &[size, offset, length, offset, length],
+        &[length, offset, (b"GNU.sparse.numbytes", b"9")],
+        &[(b"GNU.sparse.major", b"1"), offset, other],
+    ] {
+        for typeflag in *b"\x0001234567SDLKxgXAMVZ" {
+            for magic in [Magic::Ustar, Magic::Gnu, Magic::V7] {
+                let mut header = Header::new("sparse", typeflag, 0);
+                header.magic = magic;
+                let archive = Tar::new()
+                    .pax(b'x', &pax_records(records))
+                    .entry(header, b"")
+                    .file("after", b"tail")
+                    .finish();
+                let mut reader = Reader::new(archive.as_slice());
+                let read = reader.next_entry();
+                assert!(
+                    read.is_err(),
+                    "typeflag {} of {records:?}: {read:?}",
+                    typeflag.escape_ascii(),
+                );
+            }
+        }
+    }
+    // Another repeated sparse keyword is refused as any other is.
+    let archive = Tar::new()
+        .pax(b'x', &pax_records(&[size, (b"GNU.sparse.size", b"1")]))
+        .file("sparse", b"")
+        .finish();
+    let err = Reader::new(archive.as_slice()).next_entry().unwrap_err();
+    assert!(matches!(err.kind(), ErrorKind::RepeatedKeyword { .. }));
 }
 
 #[test]

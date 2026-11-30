@@ -12,8 +12,7 @@ data "hello\n"
 end
 
 [verdict]
-strict: refused RepeatedKeyword at 0
-compatible: refused Sparse(Count) at 1024
+all: refused Sparse(Count) at 1024
 
 [gnu-tar 1.35]
 member listed=- path=sp size=2048 mode=0o644 mtime=0 uid=0 gid=0 owner=root/root data="\0"*1024"S"*512"\0"*512

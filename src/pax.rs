@@ -10,6 +10,7 @@ use crate::error::{ErrorKind, Keyword, Numeric, PaxFraming, SparseFlaw};
 use crate::escaped::Escaped;
 use crate::header::SIZE_LIMIT;
 use crate::settings::{GlobalHeaders, Level};
+use crate::sparse;
 
 /// The keyword prefix of a record holding an extended attribute, the
 /// attribute's name following it.
@@ -32,7 +33,7 @@ const GLOBAL_VALUE_LIMIT: usize = 4095;
 pub(crate) const HOLES: &[u8] = b"SUN.holesdata";
 
 /// The prefix of the keywords that describe a pax sparse member.
-const SPARSE: &[u8] = crate::sparse::PREFIX;
+const SPARSE: &[u8] = sparse::PREFIX;
 
 /// The records of a pax extended header, in the order the archive holds them.
 /// The header is the one (typeflag `x`) that preceded a member, or a global one
@@ -538,8 +539,11 @@ fn framed(data: &[u8]) -> impl Iterator<Item = Result<Record<'_>, ErrorKind>> {
 /// POSIX gives the last record precedence and the reader takes it, but one
 /// reader in wide use takes the first ([`ErrorKind::RepeatedKeyword`]). Any
 /// keyword counts, a vendor's included: the records reach the caller, who can
-/// read either. The records are sorted rather than compared pairwise, so the
-/// time taken grows with the header's length and not its square.
+/// read either. The two that GNU's sparse format 0.0 repeats are the
+/// exception. A member holding either is sparse or refused, and at
+/// [`Level::Strict`] refused either way ([`SparseFlaw::PaxForm`]). The records
+/// are sorted rather than compared pairwise, so the time taken grows with the
+/// header's length and not its square.
 fn check_repeats(data: &[u8], count: usize) -> Result<(), ErrorKind> {
     if count < 2 {
         return Ok(());
@@ -551,6 +555,7 @@ fn check_repeats(data: &[u8], count: usize) -> Result<(), ErrorKind> {
         if let [(keyword, value), (next_keyword, next_value)] = pair
             && keyword == next_keyword
             && value != next_value
+            && !sparse::repeats(keyword)
         {
             return Err(ErrorKind::RepeatedKeyword {
                 keyword: keyword.to_vec(),

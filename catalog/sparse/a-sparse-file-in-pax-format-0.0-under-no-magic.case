@@ -1,7 +1,7 @@
 [statement]
 Format 0.0 records over a header with no magic, a v7 header: GNU tar reads
 other data and no member after it; the others read the file. Refused at both
-levels; at Strict first for the keywords 0.0 repeats.
+levels, at Strict as a pax form.
 
 [archive]
 pax GNU.sparse.size=2048 GNU.sparse.numblocks=2 GNU.sparse.offset=1024 GNU.sparse.numbytes=512 GNU.sparse.offset=2048 GNU.sparse.numbytes=0
@@ -12,7 +12,7 @@ data "hello\n"
 end
 
 [verdict]
-strict: refused RepeatedKeyword at 0
+strict: refused Sparse(PaxForm) at 1024
 compatible: refused Sparse(Magic) at 1024
 
 [gnu-tar 1.35]
