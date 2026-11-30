@@ -378,9 +378,32 @@ pub enum ErrorKind {
     /// directory extracts without setgid, and a sticky one, `1777`, as `777`,
     /// where anyone may remove another's files. At
     /// [`Level::Compatible`](crate::Level::Compatible) the member is read
-    /// with the header's mode, as GNU tar extracts it. It is the one archive
-    /// that level reads where the reference readers extract differently.
+    /// with the header's mode, as GNU tar extracts it. That level reads such a
+    /// member, and one of [`OwnerName`](Self::OwnerName), where the reference
+    /// readers extract differently, and no other.
     SpecialBitsWithAcl,
+    /// A pax `uname` or `gname` record names the member's owner or group
+    /// otherwise than its header does. Refused at
+    /// [`Level::Strict`](crate::Level::Strict).
+    ///
+    /// Every reader reports the record's name. Extracting as root, bsdtar and
+    /// Python set the owner by it. GNU tar sets the owner by the header's name,
+    /// or by a pax `uid` or `gid`. A setuid file whose header says `root` is
+    /// then setuid root by GNU tar, whatever the record says. A global record
+    /// counts where the reader applies it
+    /// ([`GlobalHeaders::Apply`](crate::GlobalHeaders::Apply)).
+    ///
+    /// A header with no name is read, and one whose name is the start of a
+    /// longer one. GNU tar cuts a name too long for the field to 31 bytes, and
+    /// bsdtar, Python and Go to 32. Python writes `?` in the header for each
+    /// character that is not ASCII, and Go leaves it out. A member so written
+    /// is refused, since Go's header for `roéot` says `root`. At
+    /// [`Level::Compatible`](crate::Level::Compatible) it is read with the
+    /// record's name, as every reader reports it.
+    OwnerName {
+        /// The record's keyword: [`Keyword::Uname`] or [`Keyword::Gname`].
+        keyword: Keyword,
+    },
     /// A pax `mtime`, `atime` or `ctime` record is before 1970 and has a
     /// fraction of a second.
     ///
@@ -760,6 +783,11 @@ impl fmt::Display for ErrorKind {
             ErrorKind::SpecialBitsWithAcl => f.write_str(
                 "a member with setuid, setgid or sticky has an access control list, \
                  and readers extract it with different modes",
+            ),
+            ErrorKind::OwnerName { keyword } => write!(
+                f,
+                "a pax `{keyword}` record names another owner than the header, and readers extract \
+                 by different ones",
             ),
             ErrorKind::FractionBeforeEpoch { keyword } => write!(
                 f,

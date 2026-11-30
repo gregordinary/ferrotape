@@ -8,7 +8,7 @@ ferrotape is in early development. Its API is not yet stable.
 It reads the tar formats in use: POSIX ustar and pax, GNU, and pre-POSIX v7.
 It reads an archive as GNU tar, bsdtar, Go's `archive/tar` and Python's
 `tarfile` read it, and refuses one they read differently. The `Compatible`
-level makes one exception (see "Settings" below). A program that checks an
+level makes two exceptions (see "Settings" below). A program that checks an
 archive with ferrotape therefore sees the members those readers would
 extract. Such programs include a package registry validating an upload, a
 scanner, and a tool that indexes a format with tar inside.
@@ -151,9 +151,14 @@ reader in wide use:
 - GNU tar reading on past the end of an archive, as `--ignore-zeros` does
 
 `Level::Compatible` counts the four readers and POSIX, and no others. It
-suits archives a trusted publisher vouches for. One kind of member the four
-extract differently is read as GNU tar extracts it. The member's mode has
-setuid, setgid or sticky, and it has an access control list.
+suits archives a trusted publisher vouches for. It reads two kinds of member
+the four extract differently:
+
+- One whose mode has setuid, setgid or sticky, and which has an access control
+  list, is read as GNU tar extracts it.
+- One whose pax record names another owner than its header is read with the
+  record's name, as every reader lists it. Extracting as root, GNU tar sets
+  the owner by the header's.
 
 `GlobalHeaders` chooses what is done with a global extended header. It is
 refused, applied as GNU tar and Python apply it, or applied to nothing, as Go

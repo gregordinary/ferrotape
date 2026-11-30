@@ -1,0 +1,37 @@
+[statement]
+A name that is not ASCII, the header holding `?` for the character that is not,
+as Python writes it. GNU tar, extracting as root, sets the owner by the
+header's name. Strict refuses it.
+
+[archive]
+pax uname="us\xc3\xa9r"
+header name=f uname="us?r" gname=""
+header name=tail
+data "hello\n"
+end
+
+[verdict]
+strict: refused OwnerName at 1024
+compatible: read
+
+[gnu-tar 1.35]
+member listed=- path=f size=0 mode=0o644 data=""
+member listed=- path=tail size=6 mode=0o644 data="hello\n"
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=f size=0 mode=0o644
+member listed=- path=tail size=6 mode=0o644
+warning "bsdtar: Uname can't be converted from UTF-8 to current locale"
+warning "bsdtar: Error exit delayed from previous errors"
+exit 1
+
+[python 3.12.3]
+member type=0 path=f size=0 mode=0o644 mtime=0 uid=0 gid=0 uname="us\xc3\xa9r" gname="" data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok
+
+[go 1.27.0]
+member type=0 path=f size=0 mode=0o644 mtime=0 uid=0 gid=0 uname="us\xc3\xa9r" gname="" data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok

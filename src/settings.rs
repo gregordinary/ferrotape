@@ -82,25 +82,39 @@ pub enum Level {
     ///
     /// For archives from sources the caller does not control: a check made
     /// with it passes nothing that a widely used extractor then reads
-    /// otherwise. Mainstream writers produce two kinds of archive this level
-    /// refuses and the next reads. One is a sparse member in GNU's pax forms
-    /// ([`SparseFlaw::PaxForm`](crate::SparseFlaw::PaxForm)), which bsdtar
-    /// writes for any file with holes and GNU tar with `--format=posix
-    /// --sparse`. The other is a member whose mode has setuid, setgid or
-    /// sticky beside an access control list, which both tars write for
-    /// shared directories.
+    /// otherwise. Mainstream writers produce three kinds of archive this level
+    /// refuses and the next reads:
+    ///
+    /// - A sparse member in GNU's pax forms
+    ///   ([`SparseFlaw::PaxForm`](crate::SparseFlaw::PaxForm)), which bsdtar
+    ///   writes for any file with holes and GNU tar with `--format=posix
+    ///   --sparse`
+    /// - A member whose mode has setuid, setgid or sticky beside an access
+    ///   control list
+    ///   ([`ErrorKind::SpecialBitsWithAcl`](crate::ErrorKind::SpecialBitsWithAcl)),
+    ///   which both tars write for shared directories
+    /// - A member whose owner's or group's name is not ASCII, as Python and Go
+    ///   write it ([`ErrorKind::OwnerName`](crate::ErrorKind::OwnerName))
     #[default]
     Strict,
     /// The four readers above and POSIX count, and no others.
     ///
     /// For archives a trusted publisher vouches for, and archives the caller
     /// owns. Every archive the four read alike is read, and an archive they
-    /// read differently is still refused, with one exception. A member whose
-    /// mode has setuid, setgid or sticky, and which has an access control
-    /// list, is read with the header's mode
-    /// ([`ErrorKind::SpecialBitsWithAcl`](crate::ErrorKind::SpecialBitsWithAcl)).
-    /// GNU tar extracts it with those bits, and bsdtar without them. Both tars
-    /// write such members for shared setgid and sticky directories.
+    /// read differently is still refused, with two exceptions:
+    ///
+    /// - A member whose mode has setuid, setgid or sticky, and which has an
+    ///   access control list, is read with the header's mode
+    ///   ([`ErrorKind::SpecialBitsWithAcl`](crate::ErrorKind::SpecialBitsWithAcl)).
+    ///   GNU tar extracts it with those bits, and bsdtar without them. Both
+    ///   tars write such members for shared setgid and sticky directories.
+    /// - A member whose pax `uname` or `gname` record names another owner than
+    ///   its header is read with the record's name
+    ///   ([`ErrorKind::OwnerName`](crate::ErrorKind::OwnerName)). Extracting as
+    ///   root, bsdtar and Python set the owner by it, and GNU tar by the
+    ///   header's name. [`Entry::header_block`](crate::Entry::header_block)
+    ///   holds the header's.
+    ///
     /// A reader outside the four can read what this level accepts otherwise.
     Compatible,
 }

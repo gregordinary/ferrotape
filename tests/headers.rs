@@ -789,7 +789,8 @@ fn an_owner_is_read_by_name_as_well_as_by_id() {
     helper.gname = b"messagebus".to_vec();
     let mut next = Header::new("next", b'0', 0);
     next.uname = b"root".to_vec();
-    next.gname = b"messagebus".to_vec();
+    // The start of the record's name, as a writer cuts it.
+    next.gname = b"a-group-name-longer-than-the-he".to_vec();
     let archive = Tar::new()
         .entry(helper, b"x")
         .pax(

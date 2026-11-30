@@ -404,3 +404,114 @@ fn metadata_under_a_magic_and_version_that_are_not_exact_is_refused_in_strict() 
          at offset 0",
     );
 }
+
+/// A member whose header names its owner `own`, and its pax record `stated`.
+fn owned(keyword: &[u8], own: &[u8], stated: &[u8], more: &[u8]) -> Vec<u8> {
+    let mut header = Header::new("f", b'0', 0);
+    if keyword == b"uname" {
+        header.uname = own.to_vec();
+    } else {
+        header.gname = own.to_vec();
+    }
+    header.mode = 0o4755;
+    header.uid = 1000;
+    let records = [pax_record(keyword, stated), more.to_vec()].concat();
+    Tar::new().pax(b'x', &records).header(&header).finish()
+}
+
+#[test]
+fn an_owner_s_name_the_header_contradicts_is_refused_in_strict() {
+    // Extracting as root, GNU tar sets the owner by the header's name, and
+    // bsdtar and Python by the record's.
+    let long = [b'u'; 40];
+    let accented = "us\u{e9}r".as_bytes();
+    for (keyword, known) in [
+        (&b"uname"[..], ferrotape::Keyword::Uname),
+        (b"gname", ferrotape::Keyword::Gname),
+    ] {
+        // No name, the same, and the cuts GNU tar and the others write.
+        for (own, stated) in [
+            (&b""[..], &b"guser"[..]),
+            (b"guser", b"guser"),
+            (&long[..31], &long),
+            (&long[..32], &long),
+            (&long[..32], &long[..32]),
+            (accented, accented),
+        ] {
+            for level in LEVELS {
+                let entry = first_at(&owned(keyword, own, stated, b""), level).unwrap();
+                let name = if keyword == b"uname" {
+                    entry.uname()
+                } else {
+                    entry.gname()
+                };
+                assert_eq!(name, stated);
+            }
+        }
+        // Another name, a start of another length, a longer name, and the
+        // names Python and Go leave for one that is not ASCII.
+        for (own, stated) in [
+            (&b"root"[..], &b"guser"[..]),
+            (b"root", b"rootless"),
+            (&long[..30], &long),
+            (&long[..31], &long[..30]),
+            (&[b'v'; 32], &long),
+            (b"us?r", accented),
+            (b"usr", accented),
+            (b"root", "ro\u{e9}ot".as_bytes()),
+            (b"??", "\u{65e5}\u{672c}".as_bytes()),
+        ] {
+            // With a pax id beside it too.
+            for more in [Vec::new(), pax_record(b"uid", b"77")] {
+                let archive = owned(keyword, own, stated, &more);
+                let err = first_at(&archive, Level::Strict).unwrap_err();
+                assert_eq!(
+                    (err.kind(), err.offset()),
+                    (&ErrorKind::OwnerName { keyword: known }, 1024),
+                    "{} beside {}",
+                    stated.escape_ascii(),
+                    own.escape_ascii(),
+                );
+                let entry = first_at(&archive, Level::Compatible).unwrap();
+                let name = if keyword == b"uname" {
+                    entry.uname()
+                } else {
+                    entry.gname()
+                };
+                assert_eq!(name, stated);
+            }
+        }
+    }
+    // A v7 header has no field for a name, whatever its bytes there.
+    let mut header = Header::new("f", b'0', 0);
+    header.magic = Magic::V7;
+    let archive = Tar::new()
+        .pax(b'x', &pax_record(b"uname", b"guser"))
+        .header(&header)
+        .finish();
+    assert_eq!(first(&archive).unwrap().uname(), b"guser");
+    // A global record's name, where the reader applies it.
+    let mut header = Header::new("f", b'0', 0);
+    header.uname = b"root".to_vec();
+    let archive = Tar::new()
+        .pax(b'g', &pax_record(b"uname", b"guser"))
+        .header(&header)
+        .finish();
+    let read = |level, mode| {
+        Reader::new(&archive[..])
+            .with_level(level)
+            .with_global_headers(mode)
+            .next_entry()
+            .map(|entry| entry.unwrap().uname().to_vec())
+    };
+    let apply = ferrotape::GlobalHeaders::Apply;
+    assert_eq!(
+        read(Level::Strict, apply).unwrap_err().kind(),
+        &ErrorKind::OwnerName {
+            keyword: ferrotape::Keyword::Uname
+        },
+    );
+    assert_eq!(read(Level::Compatible, apply).unwrap(), b"guser");
+    let defer = ferrotape::GlobalHeaders::Defer;
+    assert_eq!(read(Level::Strict, defer).unwrap(), b"root");
+}

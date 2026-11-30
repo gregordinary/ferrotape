@@ -85,9 +85,9 @@ pub(crate) struct Fields<'a> {
     pub(crate) uid: u32,
     pub(crate) gid: u32,
     /// Empty in a v7 header, which has no field for it.
-    uname: &'a [u8],
+    pub(crate) uname: &'a [u8],
     /// Empty in a v7 header, which has no field for it.
-    gname: &'a [u8],
+    pub(crate) gname: &'a [u8],
     pub(crate) size: u64,
     pub(crate) mtime: i64,
     /// The device numbers, major and minor, where the header has fields for

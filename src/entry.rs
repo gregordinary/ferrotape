@@ -90,12 +90,20 @@ impl Entry {
     }
 
     /// The owning user's id: a pax `uid` record, or the header's own.
+    ///
+    /// An archive can state an id and a [name](Self::uname) that are not the
+    /// same account's. Extracting as root, GNU tar, bsdtar and Python prefer a
+    /// name the system knows, GNU tar but for a pax `uid`. A check on whose file
+    /// the member becomes looks at both.
     #[must_use]
     pub fn uid(&self) -> u32 {
         self.uid
     }
 
     /// The owning group's id: a pax `gid` record, or the header's own.
+    ///
+    /// The group's [name](Self::gname) can be another's, as
+    /// [`uid`](Self::uid) says of the owner's.
     #[must_use]
     pub fn gid(&self) -> u32 {
         self.gid
@@ -103,6 +111,12 @@ impl Entry {
 
     /// The owning user's name: a pax `uname` record, or the header's own.
     /// Empty where the archive states none, as a v7 header cannot.
+    ///
+    /// Extracting as root, GNU tar, bsdtar and Python set the owner by a name
+    /// the system knows, and by the [id](Self::uid) otherwise. At
+    /// [`Level::Strict`](crate::Level::Strict), the header's own name is none,
+    /// this one, or the start of it
+    /// ([`ErrorKind::OwnerName`](crate::ErrorKind::OwnerName)).
     #[must_use]
     pub fn uname(&self) -> &[u8] {
         self.uname.bytes(&self.header)
@@ -110,6 +124,12 @@ impl Entry {
 
     /// The owning group's name: a pax `gname` record, or the header's own.
     /// Empty where the archive states none, as a v7 header cannot.
+    ///
+    /// Extracting as root, GNU tar, bsdtar and Python set the group by a name
+    /// the system knows, and by the [id](Self::gid) otherwise. At
+    /// [`Level::Strict`](crate::Level::Strict), the header's own name is none,
+    /// this one, or the start of it
+    /// ([`ErrorKind::OwnerName`](crate::ErrorKind::OwnerName)).
     #[must_use]
     pub fn gname(&self) -> &[u8] {
         self.gname.bytes(&self.header)

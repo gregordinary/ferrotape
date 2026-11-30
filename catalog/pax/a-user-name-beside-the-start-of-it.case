@@ -1,0 +1,39 @@
+[statement]
+A name of 40 bytes in a pax record, the header holding its first 31, as GNU tar
+writes it, or its first 32, as bsdtar, Python and Go do.
+
+[archive]
+pax uname="u"*40
+header name=f uname="u"*31 gname=""
+pax uname="u"*40
+header name=g uname="u"*32 gname=""
+header name=tail
+data "hello\n"
+end
+
+[verdict]
+all: read
+
+[gnu-tar 1.35]
+member listed=- path=f size=0 mode=0o644 data=""
+member listed=- path=g size=0 mode=0o644 data=""
+member listed=- path=tail size=6 mode=0o644 data="hello\n"
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=f size=0 mode=0o644
+member listed=- path=g size=0 mode=0o644
+member listed=- path=tail size=6 mode=0o644
+exit 0
+
+[python 3.12.3]
+member type=0 path=f size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu gname="" data=""
+member type=0 path=g size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu gname="" data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok
+
+[go 1.27.0]
+member type=0 path=f size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu gname="" data=""
+member type=0 path=g size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu gname="" data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok

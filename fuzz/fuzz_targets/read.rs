@@ -14,6 +14,7 @@
 //! - no member has a holes record, and none named as a directory has a name
 //!   some reader may fail to convert, and no pax sparse member a header GNU
 //!   tar reads as star's;
+//! - at Strict, the owner a member's header names is the one reported;
 //! - each member's data is its size, from its data offset, within the input,
 //!   and each member's header follows the last one's; a sparse member's
 //!   stored data is its regions' lengths, within the input. Where its file
@@ -355,6 +356,23 @@ fn star_agrees(entry: &Entry) {
     );
 }
 
+/// At Strict, the owner's names a member's own header holds are those
+/// reported, the starts of them, or none: GNU tar extracts by the header's,
+/// and bsdtar and Python by a record's.
+fn owner_agrees(entry: &Entry) {
+    let block = entry.header_block();
+    if !matches!(&block[257..263], b"ustar\0" | b"ustar ") {
+        return;
+    }
+    for (field, name) in [(265..297, entry.uname()), (297..329, entry.gname())] {
+        let own = block[field].split(|byte| *byte == 0).next().unwrap_or(&[]);
+        assert!(
+            own.is_empty() || own == name || (own.len() >= 31 && name.starts_with(own)),
+            "{entry:#?}"
+        );
+    }
+}
+
 /// `narrow`'s members are `wide`'s first, and where `narrow` reads the whole
 /// archive, `wide` reads the same.
 fn contained(narrow: &Listing, wide: &Listing, what: &str) {
@@ -413,6 +431,12 @@ fuzz_target!(|input: &[u8]| {
                 records_agree(&member.entry);
                 star_agrees(&member.entry);
             });
+            if level == Level::Strict {
+                reading
+                    .members
+                    .iter()
+                    .for_each(|member| owner_agrees(&member.entry));
+            }
             listings.push(((level, mode), reading));
         }
     }

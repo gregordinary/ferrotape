@@ -634,6 +634,19 @@ impl Parser {
             return Err(refuse(ErrorKind::DeviceConflict));
         }
 
+        // GNU tar, extracting as root, sets an owner by the header's names,
+        // and bsdtar and Python by a pax record's over them.
+        if self.level == Level::Strict {
+            for (keyword, stated, own) in [
+                (Keyword::Uname, &applied.uname, header.uname),
+                (Keyword::Gname, &applied.gname, header.gname),
+            ] {
+                if stated.as_ref().is_some_and(|name| !stands_for(own, name)) {
+                    return Err(refuse(ErrorKind::OwnerName { keyword }));
+                }
+            }
+        }
+
         // A header with no device fields gives a device 0,0, as every reader
         // reports and extracts it.
         let device = match kind {
@@ -809,6 +822,14 @@ fn resolve(
         (Some(name), _) | (None, Some(name)) => Ok(Some(name)),
         (None, None) => Ok(None),
     }
+}
+
+/// Whether `own`, the name a header holds for an owner, is one a writer leaves
+/// beside a pax record of `name`. It is none, the same name, or the start of
+/// one too long for the field. GNU tar cuts such a name to 31 bytes, and
+/// bsdtar, Python and Go to 32.
+fn stands_for(own: &[u8], name: &[u8]) -> bool {
+    own.is_empty() || own == name || (matches!(own.len(), 31 | 32) && name.starts_with(own))
 }
 
 /// Whether GNU tar knows `typeflag`, listing a member of it as other than

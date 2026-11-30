@@ -1,6 +1,8 @@
 [statement]
 A global header carrying `gid`, `uname` and `gname`. GNU tar and Python apply
-them, and bsdtar and Go do not.
+them, and bsdtar and Go do not. The member's own header names its owner
+`root`, by which GNU tar extracts, so Strict refuses it where they are
+applied.
 
 [archive]
 global gid=4321 uname=guser gname=ggroup
@@ -10,7 +12,8 @@ end
 
 [verdict]
 refuse: refused GlobalRecord at 0
-apply: read
+strict apply: refused OwnerName at 1024
+compatible apply: read
 defer: read
 
 [gnu-tar 1.35]

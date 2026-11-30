@@ -70,6 +70,8 @@ pub ferrotape::ErrorKind::MetadataOverrun(ferrotape::Metadata)
 pub ferrotape::ErrorKind::MetadataWithoutMagic(ferrotape::Metadata)
 pub ferrotape::ErrorKind::NotAHeader
 pub ferrotape::ErrorKind::NotATar
+pub ferrotape::ErrorKind::OwnerName
+pub ferrotape::ErrorKind::OwnerName::keyword: ferrotape::Keyword
 pub ferrotape::ErrorKind::PaxFraming(ferrotape::PaxFraming)
 pub ferrotape::ErrorKind::PaxNul
 pub ferrotape::ErrorKind::PaxNul::keyword: ferrotape::Keyword

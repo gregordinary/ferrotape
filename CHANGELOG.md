@@ -33,6 +33,14 @@ does.
   digits, and bytes 487 and 499 are spaces. GNU tar misreads the member, and
   lists none of the members after it. bsdtar, Python and Go read it as any
   other, and so does 0.1.0, which refuses it under star's trailer alone.
+- At `Level::Strict`, a member is refused where a pax `uname` or `gname`
+  record names another owner than its header (`ErrorKind::OwnerName`).
+  Extracting as root, GNU tar sets the owner by the header's name, and bsdtar
+  and Python by the record's. A setuid file can so be root's to one reader
+  alone. A header with no name is read, and so is the start of a name too long
+  for the field, as every writer cuts one. A name that is not ASCII, as Python
+  and Go write it, is refused. `Compatible` reads each with the record's name,
+  as 0.1.0 does.
 
 ### Fixed
 

@@ -164,8 +164,8 @@
 //! tar crates among them, and suits archives from sources the caller does
 //! not control. [`Level::Compatible`] counts the four reference readers and
 //! POSIX, and no others, and suits archives a trusted publisher vouches for.
-//! It reads one kind of member the four extract differently, as GNU tar
-//! extracts it, which its documentation states.
+//! It reads two kinds of member the four extract differently, which its
+//! documentation states.
 //!
 //! [`GlobalHeaders`] says what is done with a global extended header, which
 //! one family of readers applies to every later member and the other

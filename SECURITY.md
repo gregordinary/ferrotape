@@ -39,7 +39,8 @@ reporter unless you ask otherwise.
 - **A member-set difference at another setting.** Every other setting names,
   in its documentation, the readers it reads as. A member-set difference from
   those readers is a vulnerability at that setting too. `Level::Compatible`
-  names the same four, `GlobalHeaders::Apply` GNU tar and Python, and
+  names the same four, with the two kinds of member it reads where they
+  extract differently, `GlobalHeaders::Apply` GNU tar and Python, and
   `GlobalHeaders::Defer` bsdtar and Go, for the global headers each applies
   as they do.
 - **A header that reads back as another member.** A header ferrotape writes

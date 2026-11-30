@@ -1,0 +1,37 @@
+[statement]
+A setuid file whose header names its owner `root` and whose pax record names
+`guser`. Every reader reports the record's name. Extracting as root, GNU tar
+sets the owner by the header's and bsdtar and Python by the record's, so GNU
+tar alone makes it setuid root. Strict refuses it, and Compatible reads the
+record's name.
+
+[archive]
+pax uname=guser
+header name=f mode=0o4755 uid=1000 gid=1000 uname=root gname=""
+header name=tail
+data "hello\n"
+end
+
+[verdict]
+strict: refused OwnerName at 1024
+compatible: read
+
+[gnu-tar 1.35]
+member listed=- path=f size=0 mode=0o4755 data=""
+member listed=- path=tail size=6 mode=0o644 data="hello\n"
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=f size=0 mode=0o4755
+member listed=- path=tail size=6 mode=0o644
+exit 0
+
+[python 3.12.3]
+member type=0 path=f size=0 mode=0o4755 mtime=0 uid=1000 gid=1000 uname=guser gname="" data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok
+
+[go 1.27.0]
+member type=0 path=f size=0 mode=0o4755 mtime=0 uid=1000 gid=1000 uname=guser gname="" data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok

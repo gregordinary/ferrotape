@@ -1,0 +1,34 @@
+[statement]
+A file whose header names its group `root` and whose pax record names `ggroup`,
+as the case of a user name.
+
+[archive]
+pax gname=ggroup
+header name=f mode=0o2755 uid=1000 gid=1000 uname="" gname=root
+header name=tail
+data "hello\n"
+end
+
+[verdict]
+strict: refused OwnerName at 1024
+compatible: read
+
+[gnu-tar 1.35]
+member listed=- path=f size=0 mode=0o2755 data=""
+member listed=- path=tail size=6 mode=0o644 data="hello\n"
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=f size=0 mode=0o2755
+member listed=- path=tail size=6 mode=0o644
+exit 0
+
+[python 3.12.3]
+member type=0 path=f size=0 mode=0o2755 mtime=0 uid=1000 gid=1000 uname="" gname=ggroup data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok
+
+[go 1.27.0]
+member type=0 path=f size=0 mode=0o2755 mtime=0 uid=1000 gid=1000 uname="" gname=ggroup data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok
