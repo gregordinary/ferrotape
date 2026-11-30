@@ -573,6 +573,18 @@ impl Parser {
                     keyword: keyword.to_vec(),
                 }));
             }
+            // Nor does it have a name bsdtar may fail to convert: in the C
+            // locale one that is not ASCII, and in a UTF-8 locale one that is
+            // not UTF-8. It converts none under `BINARY`.
+            let binary = records.get(b"hdrcharset") == Some(b"BINARY");
+            for keyword in [&b"path"[..], b"uname", b"gname"] {
+                let name = records.get(keyword);
+                if !binary && name.is_some_and(|name| !name.is_ascii()) {
+                    return Err(refuse(ErrorKind::DirectoryWithRecord {
+                        keyword: keyword.to_vec(),
+                    }));
+                }
+            }
         }
         // bsdtar makes a member that is not a link into a hard link to such a
         // target, and writes the member's data into it.

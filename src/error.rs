@@ -521,6 +521,13 @@ pub enum ErrorKind {
     /// `LIBARCHIVE.creationtime`, `LIBARCHIVE.symlinktype`). After that it
     /// reads a regular file. The records it fails on are open ended, so such
     /// a member may have only the records every reader reads alike.
+    ///
+    /// Of those the reader applies, a `path`, `uname` or `gname` that is not
+    /// ASCII is refused too, unless the member's `hdrcharset` is `BINARY`.
+    /// bsdtar fails to convert such a name in the C locale, and in a UTF-8
+    /// locale one that is not UTF-8. Under `BINARY` it converts none. Only the
+    /// member's own records count, since bsdtar refuses an archive whose global
+    /// header names an owner or a path.
     DirectoryWithRecord {
         /// The record's keyword, as the archive spells it.
         keyword: Vec<u8>,

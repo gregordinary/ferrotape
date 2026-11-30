@@ -1,0 +1,32 @@
+[statement]
+A regular file whose header names it with a name that is not ASCII, ending in a
+slash. GNU tar and bsdtar list a directory, and so does ferrotape.
+
+[archive]
+header name="d\xc3\xa9/"
+header name=tail
+data "hello\n"
+end
+
+[verdict]
+all: read
+
+[gnu-tar 1.35]
+member listed=d path="d\xc3\xa9/" size=0 mode=0o644
+member listed=- path=tail size=6 mode=0o644 data="hello\n"
+exit 0
+
+[bsdtar 3.8.11]
+member listed=d path="d\xc3\xa9/" size=0 mode=0o644
+member listed=- path=tail size=6 mode=0o644
+exit 0
+
+[python 3.12.3]
+member type=0 path="d\xc3\xa9/" size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok
+
+[go 1.27.0]
+member type=0 path="d\xc3\xa9/" size=0 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data=""
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok

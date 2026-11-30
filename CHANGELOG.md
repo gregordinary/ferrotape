@@ -21,6 +21,12 @@ does.
   malformed it fails, on a directory or a link as on a file, and lists no
   member after it. GNU tar, Python and Go ignore the record, and so does 0.1.0.
   `Header` refuses the record as reserved.
+- A regular member named with a trailing `/` is refused where its pax `path`,
+  `uname` or `gname` is not ASCII (`ErrorKind::DirectoryWithRecord`). It is
+  read where the pax header has `hdrcharset=BINARY`. bsdtar reads a regular
+  file where it cannot convert the name to the locale. The C locale converts
+  no name that is not ASCII, and a UTF-8 locale none that is not UTF-8. GNU tar
+  reads a directory, and so does 0.1.0.
 
 ### Fixed
 

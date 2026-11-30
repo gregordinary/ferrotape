@@ -11,7 +11,8 @@
 //!   refusal with the same kind at the same offset; the decoder lists the
 //!   same data as the reader;
 //! - a refusal is final: the next call fails with the same kind and offset;
-//! - no member has a holes record;
+//! - no member has a holes record, and none named as a directory has a name
+//!   some reader may fail to convert;
 //! - each member's data is its size, from its data offset, within the input,
 //!   and each member's header follows the last one's; a sparse member's
 //!   stored data is its regions' lengths, within the input. Where its file
@@ -27,7 +28,9 @@
 
 use std::io::{Cursor, Read};
 
-use ferrotape::{Chunk, Decoder, Entry, Error, ErrorKind, GlobalHeaders, Level, Reader, Step};
+use ferrotape::{
+    Chunk, Decoder, Entry, EntryKind, Error, ErrorKind, GlobalHeaders, Level, Reader, Step,
+};
 use libfuzzer_sys::fuzz_target;
 
 /// The most `finish` reads after the archive: more than any input holds.
@@ -320,10 +323,23 @@ fn views_agree(file: &Listing, stored: &Listing) {
     }
 }
 
-/// No member has a record bsdtar alone reads as a map of holes.
+/// No member has a record bsdtar alone reads as a map of holes, and a regular
+/// member named as a directory has no name bsdtar may fail to convert, after
+/// which it reads a regular file.
 fn records_agree(entry: &Entry) {
     let records = entry.pax_records();
     assert!(records.get(b"SUN.holesdata").is_none(), "{entry:#?}");
+    if matches!(entry.typeflag(), b'0' | 0 | b'7')
+        && entry.kind() == EntryKind::Directory
+        && records.get(b"hdrcharset") != Some(b"BINARY")
+    {
+        for keyword in [&b"path"[..], b"uname", b"gname"] {
+            assert!(
+                records.get(keyword).is_none_or(<[u8]>::is_ascii),
+                "{entry:#?}"
+            );
+        }
+    }
 }
 
 /// `narrow`'s members are `wide`'s first, and where `narrow` reads the whole

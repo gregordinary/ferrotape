@@ -1396,6 +1396,97 @@ fn a_regular_member_named_as_a_directory_carries_only_records_every_reader_reads
     ]);
     let entry = with_records(&records).unwrap();
     assert_eq!(entry.kind(), ferrotape::EntryKind::Directory);
+    // Each name the reader applies is ASCII, unless the character set is
+    // `BINARY`: bsdtar reads a regular file after one it cannot convert.
+    let accented = "d\u{e9}/".as_bytes();
+    let utf8 = &b"ISO-IR 10646 2000 UTF-8"[..];
+    for (keyword, value) in [
+        (&b"path"[..], accented),
+        (b"uname", "us\u{e9}r".as_bytes()),
+        (b"gname", b"us\xffr"),
+    ] {
+        let names = if keyword == b"path" {
+            vec![(keyword, value)]
+        } else {
+            vec![(&b"path"[..], &b"d/"[..]), (keyword, value)]
+        };
+        let with = |charset: Option<&[u8]>| {
+            let mut records = names.clone();
+            records.extend(charset.map(|value| (&b"hdrcharset"[..], value)));
+            pax_records(&records)
+        };
+        for level in [Level::Strict, Level::Compatible] {
+            for charset in [None, Some(utf8)] {
+                let err = with_records_at(&with(charset), level).unwrap_err();
+                assert_eq!(
+                    (err.kind(), err.offset()),
+                    (
+                        &ErrorKind::DirectoryWithRecord {
+                            keyword: keyword.to_vec()
+                        },
+                        1024
+                    ),
+                );
+            }
+            let entry = with_records_at(&with(Some(b"BINARY")), level).unwrap();
+            assert_eq!(entry.kind(), ferrotape::EntryKind::Directory);
+        }
+    }
+    // The last of several, as bsdtar reads it.
+    for (records, refused) in [
+        (
+            vec![(&b"hdrcharset"[..], utf8), (b"hdrcharset", b"BINARY")],
+            false,
+        ),
+        (
+            vec![(b"hdrcharset", b"BINARY"), (&b"hdrcharset"[..], utf8)],
+            true,
+        ),
+        (vec![(b"uname", &b"u"[..])], false),
+    ] {
+        let records = [
+            vec![(&b"path"[..], &b"d/"[..]), (b"uname", b"us\xffr")],
+            records,
+        ]
+        .concat();
+        let read = with_records_at(&pax_records(&records), Level::Compatible);
+        assert_eq!(read.is_err(), refused, "{records:?}");
+    }
+    // A name on a member of any other kind, or not named as a directory, and
+    // the owner's name in the header or a global record, part no reader.
+    for (typeflag, name) in [(b'0', "f"), (b'5', "d/"), (b'1', "h"), (b'6', "p")] {
+        let mut header = support::Header::new(name, typeflag, 0);
+        if typeflag == b'1' {
+            header.link = b"t".to_vec();
+        }
+        let archive = Tar::new()
+            .pax(b'x', &pax_record(b"uname", b"us\xffr"))
+            .header(&header)
+            .finish();
+        assert_eq!(
+            first_at(&archive, Level::Strict).unwrap().uname(),
+            b"us\xffr"
+        );
+    }
+    let mut header = support::Header::new("d/", b'0', 0);
+    header.uname = b"us\xffr".to_vec();
+    let archive = Tar::new().header(&header).finish();
+    assert_eq!(
+        first_at(&archive, Level::Strict).unwrap().kind(),
+        ferrotape::EntryKind::Directory
+    );
+    header.uname = Vec::new();
+    let archive = Tar::new()
+        .pax(b'g', &pax_record(b"uname", b"us\xffr"))
+        .header(&header)
+        .finish();
+    let entry = Reader::new(&archive[..])
+        .with_global_headers(ferrotape::GlobalHeaders::Apply)
+        .next_entry()
+        .unwrap()
+        .unwrap();
+    assert_eq!(entry.kind(), ferrotape::EntryKind::Directory);
+    assert_eq!(entry.uname(), b"us\xffr");
     // A directory of typeflag `5`, and a regular file not named as one, carry
     // any record.
     let acl = pax_record(b"SCHILY.acl.access", b"smuggled");

@@ -121,6 +121,8 @@ const VALUES: &[&[u8]] = &[
     b"smuggled",
     b"0,1,2,3",
     b"user::rw-,group::r--,other::r--",
+    b"d\xc3\xa9/",
+    b"us\xffr",
 ];
 
 /// Names a mutation gives a header's name or link name.
