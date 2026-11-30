@@ -1,0 +1,100 @@
+[statement]
+GNU's pax format 0.0, ten members whose headers each miss one byte of star's
+times: a byte set before them, a prefix of 131 bytes, and, of each time in
+turn, a first digit below 0 or above 7 and a last byte below or above a space.
+Every reader reads each alike.
+
+[archive]
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s0 size=512 @476="00000001750 00000003720 " @475="p"
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s1 prefix="p"*131 size=512 @476="00000001750 00000003720 "
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s2 size=512 @476="00000001750 00000003720 " @476="/"
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s3 size=512 @476="00000001750 00000003720 " @476="8"
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s4 size=512 @476="00000001750 00000003720 " @487="\x1f"
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s5 size=512 @476="00000001750 00000003720 " @487="!"
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s6 size=512 @476="00000001750 00000003720 " @488="/"
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s7 size=512 @476="00000001750 00000003720 " @488="8"
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s8 size=512 @476="00000001750 00000003720 " @499="\x1f"
+data "S"*512
+pax GNU.sparse.size=2048 GNU.sparse.numblocks=1 GNU.sparse.offset=1536 GNU.sparse.numbytes=512
+header name=s9 size=512 @476="00000001750 00000003720 " @499="!"
+data "S"*512
+header name=tail
+data "hello\n"
+end
+
+[verdict]
+strict: refused Sparse(PaxForm) at 1024
+compatible: read
+
+[gnu-tar 1.35]
+member listed=- path=s0 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path="p"*131"00000001750 00000003720 /s1" size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=s2 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=s3 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=s4 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=s5 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=s6 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=s7 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=s8 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=s9 size=2048 mode=0o644 data="\0"*1536"S"*512
+member listed=- path=tail size=6 mode=0o644 data="hello\n"
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=s0 size=2048 mode=0o644
+member listed=- path="p"*131"00000001750 00000003720 /s1" size=2048 mode=0o644
+member listed=- path=s2 size=2048 mode=0o644
+member listed=- path=s3 size=2048 mode=0o644
+member listed=- path=s4 size=2048 mode=0o644
+member listed=- path=s5 size=2048 mode=0o644
+member listed=- path=s6 size=2048 mode=0o644
+member listed=- path=s7 size=2048 mode=0o644
+member listed=- path=s8 size=2048 mode=0o644
+member listed=- path=s9 size=2048 mode=0o644
+member listed=- path=tail size=6 mode=0o644
+exit 0
+
+[python 3.12.3]
+member type=0 path=s0 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path="p"*131"00000001750 00000003720 /s1" size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s2 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s3 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s4 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s5 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s6 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s7 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s8 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s9 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok
+
+[go 1.27.0]
+member type=0 path=s0 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path="p"*131"00000001750 00000003720 /s1" size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s2 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s3 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s4 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s5 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s6 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s7 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s8 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=s9 size=2048 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="\0"*1536"S"*512
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok

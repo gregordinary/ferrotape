@@ -47,6 +47,8 @@ const STAR_TRAILER: Range<usize> = 508..512;
 /// The length of star's prefix field. star keeps its access and change times
 /// in the rest of the bytes POSIX gives the prefix.
 const STAR_PREFIX: usize = 131;
+/// The byte before star's times, the last of its prefix.
+const STAR_PREFIX_END: usize = 475;
 /// star's access time, after its prefix.
 const STAR_ATIME: Range<usize> = 476..488;
 /// star's change time, after its access time.
@@ -104,6 +106,9 @@ pub(crate) struct Fields<'a> {
     pub(crate) star_prefix: bool,
     /// Whether a POSIX header ends in star's trailer, `tar` and a NUL.
     pub(crate) star_trailer: bool,
+    /// Whether GNU tar reads a POSIX header in star's format. It goes by how
+    /// star spells the header's times, whatever the trailer.
+    pub(crate) star_times: bool,
     /// Whether a header holds an owner name, or a device's number other than
     /// 0, where its magic and version are neither POSIX's nor GNU's exactly.
     /// The readers read those fields from some such headers and not from
@@ -194,6 +199,11 @@ pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Fields<'_>, Flaw> {
     let prefix_slash = magic == Magic::Posix && prefix.ends_with(b"/");
     let star = magic == Magic::Posix && &block[STAR_TRAILER] == b"tar\0";
     let star_prefix = star && prefix.len() > STAR_PREFIX;
+    let star_time = |field: &[u8]| matches!(field, [b'0'..=b'7', .., b' ']);
+    let star_times = magic == Magic::Posix
+        && block[STAR_PREFIX_END] == 0
+        && star_time(&block[STAR_ATIME])
+        && star_time(&block[STAR_CTIME]);
     let joined_prefix = if magic == Magic::Posix { prefix } else { &[] };
 
     // A mode and an id are unsigned. The base-256 form is two's complement
@@ -291,6 +301,7 @@ pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Fields<'_>, Flaw> {
         prefix_slash,
         star_prefix,
         star_trailer: star,
+        star_times,
         unknown_magic,
         exact_magic,
     })

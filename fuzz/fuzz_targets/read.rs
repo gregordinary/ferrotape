@@ -12,7 +12,8 @@
 //!   same data as the reader;
 //! - a refusal is final: the next call fails with the same kind and offset;
 //! - no member has a holes record, and none named as a directory has a name
-//!   some reader may fail to convert;
+//!   some reader may fail to convert, and no pax sparse member a header GNU
+//!   tar reads as star's;
 //! - each member's data is its size, from its data offset, within the input,
 //!   and each member's header follows the last one's; a sparse member's
 //!   stored data is its regions' lengths, within the input. Where its file
@@ -342,6 +343,18 @@ fn records_agree(entry: &Entry) {
     }
 }
 
+/// No pax sparse member has a header GNU tar reads in star's format, misreading
+/// the member and losing those after it.
+fn star_agrees(entry: &Entry) {
+    let block = entry.header_block();
+    let time = |field: &[u8]| matches!(field, [b'0'..=b'7', .., b' ']);
+    let star = block[475] == 0 && time(&block[476..488]) && time(&block[488..500]);
+    assert!(
+        !(entry.sparse().is_some() && entry.typeflag() == b'0' && star),
+        "{entry:#?}"
+    );
+}
+
 /// `narrow`'s members are `wide`'s first, and where `narrow` reads the whole
 /// archive, `wide` reads the same.
 fn contained(narrow: &Listing, wide: &Listing, what: &str) {
@@ -396,10 +409,10 @@ fuzz_target!(|input: &[u8]| {
             assert_eq!(reading, decoding, "{level:?} {mode:?}, {:?}", split(input));
             assert_eq!(reading.without_data(), skipping, "{level:?} {mode:?}");
             assert_eq!(skipping, seeking_skipping, "{level:?} {mode:?}");
-            reading
-                .members
-                .iter()
-                .for_each(|member| records_agree(&member.entry));
+            reading.members.iter().for_each(|member| {
+                records_agree(&member.entry);
+                star_agrees(&member.entry);
+            });
             listings.push(((level, mode), reading));
         }
     }

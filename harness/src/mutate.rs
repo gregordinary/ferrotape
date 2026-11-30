@@ -255,11 +255,13 @@ const CHECKSUMS: &[&[u8]] = &[
     b"  \0#####",
 ];
 
-/// What a header ending in star's trailer, `tar` and a NUL, holds in bytes
-/// 476 to 499, where star keeps its access and change times.
+/// What a header holds in bytes 476 to 499, where star keeps its access and
+/// change times, beside star's trailer, `tar` and a NUL, or without it.
 const STAR_TIMES: &[&[u8]] = &[
     b"00000001750 00000003720 ",
     b"00000001750\x0000000003720\0",
+    b"80000001750 00000003720 ",
+    b"7xxxxxxxxxx 0xxxxxxxxxx ",
     b"",
     b"            ",
     b"xxxxxxxxxxx\0",
@@ -381,12 +383,17 @@ fn mutate_header(rng: &mut Rng, header: &mut Header, body: u64, steps: &mut Step
             // star's trailer, and what star keeps in the prefix's last bytes.
             if rng.one_in(3) {
                 let times = rng.pick(STAR_TIMES).to_vec();
+                // With the trailer or without: GNU tar goes by the times.
+                let trailer = rng.one_in(2);
                 steps.push(format!(
-                    "star's trailer, times {}",
+                    "star's {}times {}",
+                    if trailer { "trailer, " } else { "" },
                     crate::value::quoted(&times)
                 ));
                 header.raw.push((476, times));
-                header.raw.push((508, b"tar\0".to_vec()));
+                if trailer {
+                    header.raw.push((508, b"tar\0".to_vec()));
+                }
             }
         }
         10 => {

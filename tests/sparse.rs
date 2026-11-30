@@ -611,6 +611,89 @@ fn a_pax_form_under_stars_trailer_is_refused() {
     }
 }
 
+/// Writes `bytes` at `at` of the member's header of `archive`, after the pax
+/// header and its one block.
+fn with_header_bytes(archive: &[u8], edits: &[(usize, &[u8])]) -> Vec<u8> {
+    let mut archive = archive.to_vec();
+    let block = <&mut [u8; BLOCK]>::try_from(&mut archive[1024..1024 + BLOCK]).unwrap();
+    assert_eq!(&block[257..263], b"ustar\0");
+    for (at, bytes) in edits {
+        block[*at..*at + bytes.len()].copy_from_slice(bytes);
+    }
+    seal(block);
+    archive
+}
+
+#[test]
+fn a_pax_form_gnu_tar_reads_as_stars_is_refused_whatever_its_trailer() {
+    // GNU tar reads a header in star's format by five bytes: 475 NUL, 476 and
+    // 488 octal digits, 487 and 499 spaces. Nothing else of the 37 bytes from
+    // 475 on matters.
+    let times = b"00000001750 00000003720 ";
+    for archive in [archive00(), archive01(), archive10()] {
+        // Strict refuses a pax form whatever its header.
+        let of = |edits: &[(usize, &[u8])]| {
+            let archive = with_header_bytes(&archive, edits);
+            assert!(read_first(&archive, Level::Strict).is_err(), "{edits:?}");
+            read_first(&archive, Level::Compatible).map_err(|err| err.kind().clone())
+        };
+        let refused_as = |edits: &[(usize, &[u8])], flaw| {
+            assert_eq!(of(edits).unwrap_err(), ErrorKind::Sparse(flaw), "{edits:?}");
+        };
+        let refused = |edits: &[(usize, &[u8])]| refused_as(edits, SparseFlaw::StarTrailer);
+        let read = |edits: &[(usize, &[u8])]| assert!(of(edits).is_ok(), "{edits:?}");
+        refused(&[(476, times)]);
+        for trailer in [
+            &b"\0\0\0\0"[..],
+            b"tar\0",
+            b"t\xc1\x8c\0",
+            b"\xff\xff\xff\xff",
+        ] {
+            refused(&[(476, times), (508, trailer)]);
+        }
+        // Each byte between and after the five, whatever it holds, and the
+        // first bytes of the prefix.
+        for value in [0, b' ', b'8', 0xff] {
+            let filled = [value; 10];
+            refused(&[(476, times), (477, &filled), (489, &filled)]);
+            refused(&[(476, times), (500, &[value; 12])]);
+        }
+        refused(&[(345, &[b'p'; 130]), (476, times)]);
+        // Both sides of each edge.
+        for digit in *b"07" {
+            refused(&[(476, times), (476, &[digit])]);
+            refused(&[(476, times), (488, &[digit])]);
+        }
+        for (at, byte) in [
+            (475, 1),
+            (475, b'p'),
+            (475, 0xff),
+            (476, b'0' - 1),
+            (476, b'8'),
+            (476, 0),
+            (487, b' ' - 1),
+            (487, b' ' + 1),
+            (487, 0),
+            (488, b'0' - 1),
+            (488, b'8'),
+            (488, b' '),
+            (499, b' ' - 1),
+            (499, b' ' + 1),
+            (499, 0),
+        ] {
+            read(&[(476, times), (at, &[byte])]);
+        }
+        // Either time alone, and a prefix that fills star's.
+        read(&[(476, &times[..12])]);
+        read(&[(488, &times[12..])]);
+        read(&[(345, &[b'p'; 131]), (476, times)]);
+        // A header without magic has its own refusal, with the times or not.
+        refused_as(&[(257, &[0; 8]), (476, times)], SparseFlaw::Magic);
+        // The trailer alone, as ever.
+        refused(&[(508, b"tar\0")]);
+    }
+}
+
 fn refusal(archive: &[u8]) -> SparseFlaw {
     let err = read_first(archive, Level::Compatible).unwrap_err();
     match err.kind() {

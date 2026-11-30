@@ -27,6 +27,12 @@ does.
   file where it cannot convert the name to the locale. The C locale converts
   no name that is not ASCII, and a UTF-8 locale none that is not UTF-8. GNU tar
   reads a directory, and so does 0.1.0.
+- At `Level::Compatible`, a pax sparse member whose header GNU tar reads in
+  star's format is refused (`SparseFlaw::StarTrailer`). GNU tar goes by star's
+  times, whatever the trailer. Byte 475 is NUL, bytes 476 and 488 are octal
+  digits, and bytes 487 and 499 are spaces. GNU tar misreads the member, and
+  lists none of the members after it. bsdtar, Python and Go read it as any
+  other, and so does 0.1.0, which refuses it under star's trailer alone.
 
 ### Fixed
 
