@@ -27,6 +27,10 @@ const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 /// less its terminating NUL.
 const GLOBAL_VALUE_LIMIT: usize = 4095;
 
+/// Solaris tar's record of where a file's data and holes lie, which bsdtar
+/// alone reads.
+pub(crate) const HOLES: &[u8] = b"SUN.holesdata";
+
 /// The prefix of the keywords that describe a pax sparse member.
 const SPARSE: &[u8] = crate::sparse::PREFIX;
 
@@ -344,6 +348,8 @@ pub(crate) struct Held {
     pub(crate) real_size: bool,
     /// A `SCHILY.acl.default` record.
     pub(crate) default_acl: bool,
+    /// A `SUN.holesdata` record.
+    pub(crate) holes: bool,
 }
 
 /// What the checks run after a member's extended header need of its records.
@@ -424,6 +430,8 @@ impl<'a> Seen<'a> {
             self.held.real_size = true;
         } else if keyword == b"SCHILY.acl.default" {
             self.held.default_acl = true;
+        } else if keyword == HOLES {
+            self.held.holes = true;
         }
     }
 }

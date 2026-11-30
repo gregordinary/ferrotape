@@ -58,6 +58,7 @@ pub ferrotape::ErrorKind::HardLinkWithoutTarget
 pub ferrotape::ErrorKind::HeaderField
 pub ferrotape::ErrorKind::HeaderField::field: ferrotape::HeaderField
 pub ferrotape::ErrorKind::HeaderField::problem: ferrotape::Numeric
+pub ferrotape::ErrorKind::HolesRecord
 pub ferrotape::ErrorKind::Io
 pub ferrotape::ErrorKind::LongNameConflict
 pub ferrotape::ErrorKind::LongNameConflict::keyword: ferrotape::Keyword

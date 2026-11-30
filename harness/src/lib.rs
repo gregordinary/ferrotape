@@ -43,7 +43,7 @@ pub fn case_files(path: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// How many cases the catalog holds, stated so that a check over the catalog
 /// fails where its walk finds fewer. Changed with each case added.
-pub const CASES: usize = 305;
+pub const CASES: usize = 317;
 
 /// The catalog's directory.
 pub fn catalog_dir() -> PathBuf {

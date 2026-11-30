@@ -1,0 +1,37 @@
+[statement]
+A `SUN.holesdata` record, Solaris tar's map of a file's holes, on a file of six
+bytes: data from 0, a hole from 3, the end at 6. bsdtar reads zeros for the
+hole in place of the bytes stored. GNU tar, Python and Go ignore the record.
+Refused.
+
+[archive]
+pax SUN.holesdata=" 0 3 6"
+header name=f
+data "hello\n"
+header name=tail
+data "hello\n"
+end
+
+[verdict]
+all: refused HolesRecord at 1024
+
+[gnu-tar 1.35]
+member listed=- path=f size=6 mode=0o644 data="hello\n"
+member listed=- path=tail size=6 mode=0o644 data="hello\n"
+warning "tar: Ignoring unknown extended header keyword 'SUN.holesdata'"
+exit 0
+
+[bsdtar 3.8.11]
+member listed=- path=f size=6 mode=0o644
+member listed=- path=tail size=6 mode=0o644
+exit 0
+
+[python 3.12.3]
+member type=0 path=f size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok
+
+[go 1.27.0]
+member type=0 path=f size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+member type=0 path=tail size=6 mode=0o644 mtime=0 uid=0 gid=0 uname=root gname=root data="hello\n"
+ok

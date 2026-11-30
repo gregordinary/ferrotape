@@ -544,6 +544,12 @@ impl Parser {
                 return Err(refuse(ErrorKind::RealSizeRecord));
             }
         }
+        // bsdtar reads a `SUN.holesdata` record as the map of a file's holes,
+        // zeros in place of the data stored there, and fails at one it finds
+        // malformed on a member of any type.
+        if held.holes {
+            return Err(refuse(ErrorKind::HolesRecord));
+        }
         // bsdtar takes a trailing separator to mark a directory whatever the
         // typeflag, where GNU tar and Python extract a typeflag GNU tar does
         // not know as a regular file.

@@ -603,6 +603,14 @@ pub enum ErrorKind {
     /// reader ignores it there, but bsdtar lists a GNU dumpdir's (typeflag
     /// `D`) size from it.
     RealSizeRecord,
+    /// A member has a `SUN.holesdata` record, in which Solaris tar states
+    /// where a file's data and holes lie.
+    ///
+    /// bsdtar alone reads it. Where the record says a hole is, bsdtar extracts
+    /// zeros in place of the data stored. A map it finds malformed ends the
+    /// archive there, on a member of any type, a directory or a link included.
+    /// GNU tar, Go and Python ignore the record.
+    HolesRecord,
     /// A sparse member whose map the reference readers would extract
     /// otherwise than one another, or which the reader would hold beyond its
     /// limits. [`SparseFlaw`] names the rule it breaks.
@@ -830,6 +838,9 @@ impl fmt::Display for ErrorKind {
             ),
             ErrorKind::RealSizeRecord => f.write_str(
                 "a file that is not sparse has a `SCHILY.realsize` record other than its size",
+            ),
+            ErrorKind::HolesRecord => f.write_str(
+                "a member has a `SUN.holesdata` record, which one reader reads as a map of holes",
             ),
             ErrorKind::Sparse(flaw) => write!(f, "a sparse member's map {flaw}"),
             ErrorKind::MetadataLimit { size, limit } => write!(

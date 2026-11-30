@@ -502,6 +502,50 @@ fn ownership_records_are_read_and_held_to_32_bits() {
 }
 
 #[test]
+fn a_holes_record_is_refused_on_every_member() {
+    // bsdtar alone reads it, as a map of holes: `hello` and a newline under
+    // ` 0 3 6` is `hel` and three zeros to it, and ` 0 6` a map it fails on,
+    // whatever the member's type.
+    let of = |typeflag, name: &str, data: &[u8], value: &[u8]| {
+        let mut header = Header::new(name, typeflag, data.len() as u64);
+        if matches!(typeflag, b'1' | b'2') {
+            header.link = b"t".to_vec();
+        }
+        Tar::new()
+            .pax(b'x', &pax_record(b"SUN.holesdata", value))
+            .entry(header, data)
+            .file("after", b"tail")
+            .finish()
+    };
+    for level in [Level::Strict, Level::Compatible] {
+        for value in [&b" 6"[..], b" 0 3 6", b" 0 6", b"x", b""] {
+            for (typeflag, name, data) in [
+                (b'0', "f", &b"hello\n"[..]),
+                (b'0', "f", b""),
+                (0, "f", b"hello\n"),
+                (b'7', "f", b"hello\n"),
+                (b'Z', "f", b"hello\n"),
+                (b'1', "h", b""),
+                (b'2', "s", b""),
+                (b'3', "c", b""),
+                (b'4', "b", b""),
+                (b'5', "d/", b""),
+                (b'6', "p", b""),
+                (b'D', "d/", b""),
+                (b'D', "d/", b"Yf\0\0"),
+            ] {
+                let err = first_at(&of(typeflag, name, data, value), level).unwrap_err();
+                assert_eq!((err.kind(), err.offset()), (&ErrorKind::HolesRecord, 1024));
+            }
+        }
+    }
+    // Any other keyword of the kind is a record like another.
+    let records = pax_record(b"SUN.devmajor", b"1");
+    let archive = Tar::new().pax(b'x', &records).file("f", b"x").finish();
+    assert!(first_at(&archive, Level::Strict).is_ok());
+}
+
+#[test]
 fn a_size_of_2_to_the_60_or_more_is_refused() {
     // bsdtar stops at a member declaring 2^60 or more, where GNU tar, Go and
     // Python read on. The member is not read past its header, so its data

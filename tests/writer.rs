@@ -607,6 +607,7 @@ fn a_record_the_header_derives_or_readers_part_over_is_refused() {
         b"SCHILY.devmajor",
         b"SCHILY.devminor",
         b"SCHILY.realsize",
+        b"SUN.holesdata",
         b"SCHILY.xattr.user.k",
         b"LIBARCHIVE.xattr.user.k",
         b"RHT.security.selinux",

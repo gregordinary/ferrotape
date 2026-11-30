@@ -11,6 +11,7 @@
 //!   refusal with the same kind at the same offset; the decoder lists the
 //!   same data as the reader;
 //! - a refusal is final: the next call fails with the same kind and offset;
+//! - no member has a holes record;
 //! - each member's data is its size, from its data offset, within the input,
 //!   and each member's header follows the last one's; a sparse member's
 //!   stored data is its regions' lengths, within the input. Where its file
@@ -319,6 +320,12 @@ fn views_agree(file: &Listing, stored: &Listing) {
     }
 }
 
+/// No member has a record bsdtar alone reads as a map of holes.
+fn records_agree(entry: &Entry) {
+    let records = entry.pax_records();
+    assert!(records.get(b"SUN.holesdata").is_none(), "{entry:#?}");
+}
+
 /// `narrow`'s members are `wide`'s first, and where `narrow` reads the whole
 /// archive, `wide` reads the same.
 fn contained(narrow: &Listing, wide: &Listing, what: &str) {
@@ -373,6 +380,10 @@ fuzz_target!(|input: &[u8]| {
             assert_eq!(reading, decoding, "{level:?} {mode:?}, {:?}", split(input));
             assert_eq!(reading.without_data(), skipping, "{level:?} {mode:?}");
             assert_eq!(skipping, seeking_skipping, "{level:?} {mode:?}");
+            reading
+                .members
+                .iter()
+                .for_each(|member| records_agree(&member.entry));
             listings.push(((level, mode), reading));
         }
     }

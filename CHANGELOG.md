@@ -13,6 +13,15 @@ does.
 
 ## [Unreleased]
 
+### Changed
+
+- A member with a `SUN.holesdata` record is refused
+  (`ErrorKind::HolesRecord`). bsdtar alone reads the record, as a map of holes,
+  and extracts zeros there in place of the data stored. At a map it finds
+  malformed it fails, on a directory or a link as on a file, and lists no
+  member after it. GNU tar, Python and Go ignore the record, and so does 0.1.0.
+  `Header` refuses the record as reserved.
+
 ### Fixed
 
 - `Reader::stored_data` and `Decoder::stored_data` read a sparse member to

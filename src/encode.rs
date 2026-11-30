@@ -9,7 +9,7 @@ use crate::entry::{EntryKind, Timestamp};
 use crate::error::Keyword;
 use crate::escaped::Escaped;
 use crate::header::{BLOCK, Draft, Number, SIZE_LIMIT, Text};
-use crate::pax::{push_decimal, push_record};
+use crate::pax::{HOLES, push_decimal, push_record};
 use crate::settings::Limits;
 
 /// The header of a member to write: its path, its kind, and its metadata.
@@ -724,7 +724,7 @@ fn writable_keyword(keyword: &[u8]) -> bool {
 /// such a keyword from the header's fields, or the readers apply it to a
 /// member in ways that differ.
 fn reserved(keyword: &[u8]) -> bool {
-    const FIELDS: [&[u8]; 14] = [
+    const FIELDS: [&[u8]; 15] = [
         b"path",
         b"linkpath",
         b"size",
@@ -739,11 +739,12 @@ fn reserved(keyword: &[u8]) -> bool {
         b"SCHILY.devmajor",
         b"SCHILY.devminor",
         b"SCHILY.realsize",
+        HOLES,
     ];
-    // The fields, and bsdtar's device numbers and real size, which the other
-    // readers do not apply; extended attributes, which `add_xattr` writes; bsdtar's second
-    // spelling of them, and SELinux's, which readers apply differently; and
-    // GNU's sparse, volume and dump records.
+    // The fields; the device numbers, real size and holes that bsdtar applies
+    // and the other readers do not; extended attributes, which `add_xattr`
+    // writes; bsdtar's second spelling of them, and SELinux's, which readers
+    // apply differently; and GNU's sparse, volume and dump records.
     const PREFIXES: [&[u8]; 4] = [b"SCHILY.xattr.", b"LIBARCHIVE.xattr.", b"RHT.", b"GNU."];
     FIELDS.contains(&keyword) || PREFIXES.iter().any(|prefix| keyword.starts_with(prefix))
 }
@@ -848,8 +849,8 @@ pub enum HeaderError {
     /// header's fields (`path`, `size`, `mtime` and the like, and
     /// `SCHILY.xattr.` records, which [`Header::add_xattr`] writes), or the
     /// readers apply it to the member in ways that differ (`SCHILY.devmajor`,
-    /// `SCHILY.devminor`, `SCHILY.realsize`, `LIBARCHIVE.xattr.`, `RHT.`,
-    /// `GNU.`).
+    /// `SCHILY.devminor`, `SCHILY.realsize`, `SUN.holesdata`,
+    /// `LIBARCHIVE.xattr.`, `RHT.`, `GNU.`).
     ReservedKeyword {
         /// The keyword.
         keyword: Vec<u8>,

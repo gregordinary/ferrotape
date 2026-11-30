@@ -40,6 +40,7 @@ const KEYWORDS: &[&[u8]] = &[
     b"LIBARCHIVE.xattr.user.k",
     b"RHT.security.selinux",
     b"GNU.sparse.size",
+    b"SUN.holesdata",
 ];
 
 #[derive(Debug)]
