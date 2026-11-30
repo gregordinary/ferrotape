@@ -115,11 +115,11 @@ const RESERVE: u64 = 64 * 1024;
 ///         }
 ///     }
 /// }
-/// # use ferrotape::{Header, Writer};
-/// # let mut writer = Writer::new(Vec::new());
-/// # writer.append(&Header::directory("docs/"), std::io::empty())?;
-/// # writer.append(&Header::file("docs/a.txt", 2), &b"hi"[..])?;
-/// # let archive = writer.finish()?;
+/// # use ferrotape::Header;
+/// # let mut archive = Header::directory("docs/").encode()?;
+/// # archive.extend(Header::file("docs/a.txt", 2).encode()?);
+/// # archive.extend(b"hi");
+/// # archive.resize(archive.len().next_multiple_of(512) + 1024, 0);
 /// # assert_eq!(files(&archive, 1 << 20)?, [(b"docs/a.txt".to_vec(), b"hi".to_vec())]);
 /// # assert!(files(&archive, 1).is_err());
 /// # let refused = files(&archive[..1000], 1 << 20).expect_err("cut inside a's data");

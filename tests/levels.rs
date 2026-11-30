@@ -3,9 +3,9 @@
 
 mod support;
 
-use ferrotape::{EntryKind, ErrorKind, Level, Metadata, Reader};
+use ferrotape::{EntryKind, ErrorKind, Level, Metadata};
 use support::{
-    BLOCK, Header, Magic, Tar, first, first_at, paths, paths_at, pax_record, read_whole,
+    BLOCK, Header, Magic, Reader, Tar, first, first_at, paths, paths_at, pax_record, read_whole,
 };
 
 const LEVELS: [Level; 2] = [Level::Strict, Level::Compatible];

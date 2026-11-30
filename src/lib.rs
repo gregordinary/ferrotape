@@ -20,6 +20,8 @@
 //! limit, and [`Reader::data`] reads it as a [`Read`](std::io::Read):
 //!
 //! ```no_run
+//! # #[cfg(feature = "std")]
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let file = std::fs::File::open("archive.tar")?;
 //! let mut reader = ferrotape::Reader::new(file);
 //! while let Some(entry) = reader.next_entry()? {
@@ -28,7 +30,10 @@
 //!     let data = reader.read_entry(16 << 20)?;
 //!     println!("{}: {} bytes", entry.path().escape_ascii(), data.len());
 //! }
-//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! # Ok(())
+//! # }
+//! # #[cfg(not(feature = "std"))]
+//! # fn main() {}
 //! ```
 //!
 //! A refused archive fails with an [`Error`], whose [`ErrorKind`] names the
@@ -47,6 +52,8 @@
 //! into a map, and paths that would leave a directory are refused:
 //!
 //! ```
+//! # #[cfg(feature = "std")]
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use std::collections::BTreeMap;
 //! use std::error::Error;
 //! use std::io::Read;
@@ -111,7 +118,10 @@
 //! # writer.append(&Header::hard_link("b.txt", "a.txt"), std::io::empty())?;
 //! # writer.append(&Header::file("a.txt", 2), &b"hi"[..])?;
 //! # assert!(files(&writer.finish()?[..]).is_err());
-//! # Ok::<(), Box<dyn Error>>(())
+//! # Ok(())
+//! # }
+//! # #[cfg(not(feature = "std"))]
+//! # fn main() {}
 //! ```
 //!
 //! A compressed archive is read through its decoder, from a crate of its own,
@@ -129,6 +139,8 @@
 //! regions alone, each to be placed at its offset.
 //!
 //! ```no_run
+//! # #[cfg(feature = "std")]
+//! # mod example {
 //! use std::fs::File;
 //! use std::io::{self, Read, Seek, SeekFrom};
 //!
@@ -151,6 +163,7 @@
 //!     // The file ends at its real size, past any hole after the last region.
 //!     file.set_len(map.real_size())
 //! }
+//! # }
 //! ```
 //!
 //! A map is read only in the shapes the reference readers extract alike, and
@@ -174,6 +187,8 @@
 //! every mode its records reach the caller through [`Entry::global`].
 //!
 //! ```
+//! # #[cfg(feature = "std")]
+//! # fn main() -> Result<(), ferrotape::Error> {
 //! # let archive: &[u8] = &[0; 1024];
 //! use ferrotape::{GlobalHeaders, Level, Reader};
 //!
@@ -181,7 +196,10 @@
 //!     .with_level(Level::Compatible)
 //!     .with_global_headers(GlobalHeaders::Defer);
 //! # assert!(reader.next_entry()?.is_none());
-//! # Ok::<(), ferrotape::Error>(())
+//! # Ok(())
+//! # }
+//! # #[cfg(not(feature = "std"))]
+//! # fn main() {}
 //! ```
 //!
 //! A source that can seek, such as a file, can be read with
@@ -284,11 +302,13 @@
 //! #         }
 //! #     }
 //! # }
-//! # use ferrotape::{Header, Writer};
-//! # let mut writer = Writer::new(Vec::new());
-//! # writer.append(&Header::file("a.txt", 2), &b"hi"[..])?;
-//! # writer.append(&Header::file("b.txt", 3), &b"bye"[..])?;
-//! # let archive = writer.finish()?;
+//! # let mut archive = Vec::new();
+//! # for (path, data) in [("a.txt", &b"hi"[..]), ("b.txt", b"bye")] {
+//! #     archive.extend(ferrotape::Header::file(path, data.len() as u64).encode()?);
+//! #     archive.extend(data);
+//! #     archive.resize(archive.len().next_multiple_of(512), 0);
+//! # }
+//! # archive.extend([0; 1024]);
 //! # block_on(async {
 //! #     let mut decoder = Decoder::new();
 //! #     let mut source = Slice(&archive);
@@ -317,6 +337,8 @@
 //! ends the archive:
 //!
 //! ```
+//! # #[cfg(feature = "std")]
+//! # fn main() -> Result<(), ferrotape::WriteError> {
 //! use ferrotape::{Header, Timestamp, Writer};
 //!
 //! let mut header = Header::file("notes.txt", 5);
@@ -327,7 +349,10 @@
 //! writer.append(&header, &b"hello"[..])?;
 //! let archive = writer.finish()?;
 //! # assert_eq!(archive.len(), 6 * 512);
-//! # Ok::<(), ferrotape::WriteError>(())
+//! # Ok(())
+//! # }
+//! # #[cfg(not(feature = "std"))]
+//! # fn main() {}
 //! ```
 //!
 //! Every header the writer encodes is one the reader reads back as set, at
@@ -428,6 +453,7 @@ pub use sparse::{Region, Sparse};
 pub use writer::{WriteError, Writer};
 
 // The README's examples are compiled as doctests, so they keep to the API.
-#[cfg(doctest)]
+// They read and write through `std::io`.
+#[cfg(all(doctest, feature = "std"))]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;

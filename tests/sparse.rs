@@ -8,10 +8,12 @@
 
 mod support;
 
-use std::io::{Cursor, Read};
+#[cfg(feature = "std")]
+use std::io::Cursor;
+use std::io::Read;
 
-use ferrotape::{Entry, ErrorKind, Level, Limits, Reader, Region, SparseFlaw};
-use support::{BLOCK, Header, Magic, Tar, pax_record, pax_records, read_whole, seal};
+use ferrotape::{Entry, ErrorKind, Level, Limits, Region, SparseFlaw};
+use support::{BLOCK, Header, Magic, Reader, Tar, pax_record, pax_records, read_whole, seal};
 
 /// Twelve bytes of GNU's octal form: eleven digits and a NUL.
 fn octal12(value: u64) -> [u8; 12] {
@@ -387,7 +389,8 @@ fn an_empty_region_inside_a_hole_does_not_end_the_stored_data() {
 
 #[test]
 fn both_views_move_through_one_position() {
-    let mut reader = Reader::new(Cursor::new(archive10())).with_level(Level::Compatible);
+    let archive = archive10();
+    let mut reader = Reader::new(archive.as_slice()).with_level(Level::Compatible);
     let entry = reader.next_entry().unwrap().unwrap();
     // The first region through the stored view: its 512 bytes, the hole
     // before it passed over.
@@ -401,6 +404,7 @@ fn both_views_move_through_one_position() {
     assert_eq!(reader.stored_data().read(&mut [0u8; 8]).unwrap(), 0);
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn read_entry_holds_the_real_size_to_its_limit() {
     let archive = archive10();
@@ -417,6 +421,7 @@ fn read_entry_holds_the_real_size_to_its_limit() {
     assert_eq!(reader.read_entry(REAL).unwrap(), file(&REGIONS, REAL));
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn a_seeking_reader_skips_the_stored_data() {
     for archive in [old_archive(), archive10()] {
@@ -1059,7 +1064,8 @@ fn the_pax_forms_keep_their_own_records() {
 
 #[test]
 fn nothing_is_delivered_after_the_last_member() {
-    let mut reader = Reader::new(archive10_alone()).with_level(Level::Compatible);
+    let archive = archive10_alone();
+    let mut reader = Reader::new(archive.as_slice()).with_level(Level::Compatible);
     assert!(reader.next_entry().unwrap().unwrap().sparse().is_some());
     assert!(reader.next_entry().unwrap().is_none());
     let rest = read_whole(reader.data(), 0).unwrap();
@@ -1067,18 +1073,16 @@ fn nothing_is_delivered_after_the_last_member() {
 }
 
 /// [`archive10`]'s member alone.
-fn archive10_alone() -> std::io::Cursor<Vec<u8>> {
+fn archive10_alone() -> Vec<u8> {
     let mut body = padded(map10(&REGIONS));
     body.extend(stored(&REGIONS));
-    Cursor::new(
-        Tar::new()
-            .pax(b'x', &records10(b"sparse", REAL))
-            .entry(
-                Header::new("GNUSparseFile.0/sparse", b'0', body.len() as u64),
-                &body,
-            )
-            .finish(),
-    )
+    Tar::new()
+        .pax(b'x', &records10(b"sparse", REAL))
+        .entry(
+            Header::new("GNUSparseFile.0/sparse", b'0', body.len() as u64),
+            &body,
+        )
+        .finish()
 }
 
 #[test]

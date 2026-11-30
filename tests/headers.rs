@@ -3,8 +3,10 @@
 
 mod support;
 
-use ferrotape::{EntryKind, ErrorKind, GlobalHeaders, HeaderField, Level, Numeric, Reader};
-use support::{BLOCK, Header, Magic, Tar, first, octal, paths_at, pax_record, pax_records, seal};
+use ferrotape::{EntryKind, ErrorKind, GlobalHeaders, HeaderField, Level, Numeric};
+use support::{
+    BLOCK, Header, Magic, Reader, Tar, first, octal, paths_at, pax_record, pax_records, seal,
+};
 
 /// The first member of an archive holding `block` and the end marker.
 fn read(block: &[u8; BLOCK]) -> Result<ferrotape::Entry, ferrotape::Error> {
@@ -799,7 +801,7 @@ fn an_owner_is_read_by_name_as_well_as_by_id() {
         )
         .entry(next, b"y")
         .finish();
-    let mut reader = ferrotape::Reader::new(&archive[..]);
+    let mut reader = Reader::new(&archive[..]);
     let helper = reader.next_entry().unwrap().unwrap();
     assert_eq!(
         (helper.uname(), helper.gname(), helper.gid(), helper.mode()),

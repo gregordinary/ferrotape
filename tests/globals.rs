@@ -4,9 +4,9 @@
 mod support;
 
 use ferrotape::{
-    Entry, Error, ErrorKind, GlobalHeaders, Keyword, Level, Metadata, Numeric, PaxFraming, Reader,
+    Entry, Error, ErrorKind, GlobalHeaders, Keyword, Level, Metadata, Numeric, PaxFraming,
 };
-use support::{Header, Tar, paths, pax_record, pax_records};
+use support::{Header, Reader, Tar, paths, pax_record, pax_records, read_whole};
 
 const MODES: [GlobalHeaders; 3] = [
     GlobalHeaders::Refuse,
@@ -475,7 +475,7 @@ fn deferring_applies_nothing_and_delivers_everything() {
     assert_eq!(gfile.global().iter().count(), 5);
     assert_eq!(gfile.global().get(b"path"), Some(&b"renamed"[..]));
     assert!(gfile.pax_records().is_empty());
-    assert_eq!(reader.read_entry(600).unwrap(), [b'G'; 600]);
+    assert_eq!(read_whole(reader.data(), 600).unwrap(), [b'G'; 600]);
     assert_eq!(reader.next_entry().unwrap().unwrap().path(), b"next");
     assert!(reader.next_entry().unwrap().is_none());
 }

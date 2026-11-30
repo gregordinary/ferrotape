@@ -1,6 +1,8 @@
 //! The writer: every header it encodes reads back through the reader as set,
 //! and what it refuses.
 
+#![cfg(feature = "std")]
+
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use ferrotape::{

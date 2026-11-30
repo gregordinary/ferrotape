@@ -3,8 +3,8 @@
 
 mod support;
 
-use ferrotape::{EntryKind, ErrorKind, GlobalHeaders, Level, Reader};
-use support::{BLOCK, Header, Magic, Tar, first, paths, paths_at, pax_record, read_whole};
+use ferrotape::{EntryKind, ErrorKind, GlobalHeaders, Level};
+use support::{BLOCK, Header, Magic, Reader, Tar, first, paths, paths_at, pax_record, read_whole};
 
 #[test]
 fn every_typeflag_has_a_kind_and_keeps_its_byte() {
@@ -50,7 +50,7 @@ fn an_unknown_typeflag_carries_its_data() {
     let mut reader = Reader::new(&archive[..]);
     let entry = reader.next_entry().unwrap().unwrap();
     assert_eq!((entry.kind(), entry.size()), (EntryKind::File, 4));
-    assert_eq!(reader.read_entry(4).unwrap(), b"data");
+    assert_eq!(read_whole(reader.data(), 4).unwrap(), b"data");
     assert_eq!(reader.next_entry().unwrap().unwrap().path(), b"next");
 }
 
@@ -68,7 +68,7 @@ fn a_dumpdir_is_a_directory_whose_data_is_read() {
     let mut reader = Reader::new(&archive[..]);
     let entry = reader.next_entry().unwrap().unwrap();
     assert_eq!((entry.kind(), entry.size()), (EntryKind::Directory, 7));
-    assert_eq!(reader.read_entry(7).unwrap(), b"Yfile\0\0");
+    assert_eq!(read_whole(reader.data(), 7).unwrap(), b"Yfile\0\0");
     assert_eq!(reader.next_entry().unwrap().unwrap().path(), b"after");
 }
 

@@ -11,7 +11,14 @@
 
 use std::io::{self, Read};
 
-use ferrotape::{Entry, Error, Level, Reader};
+use ferrotape::{Entry, Error, Level};
+
+/// What the tests read archives with: the crate's reader, and in a build
+/// without `std`, which has none, a decoder driven over an archive in memory.
+#[cfg(feature = "std")]
+pub(crate) use ferrotape::Reader;
+#[cfg(not(feature = "std"))]
+pub(crate) use in_memory::Reader;
 
 /// The size of a block, and of a header.
 pub(crate) const BLOCK: usize = 512;
@@ -275,4 +282,127 @@ pub(crate) fn with_records(records: &[u8]) -> Result<Entry, Error> {
 /// The first member of [`records_archive`], read at `level`.
 pub(crate) fn with_records_at(records: &[u8], level: Level) -> Result<Entry, Error> {
     first_at(&records_archive(records), level)
+}
+
+/// The part of `ferrotape::Reader` the tests use, over an archive in memory,
+/// for a build without `std`.
+#[cfg(not(feature = "std"))]
+mod in_memory {
+    use std::io::{self, Read};
+
+    use ferrotape::{Chunk, Decoder, Entry, Error, GlobalHeaders, Level, Limits, PaxRecords, Step};
+
+    pub(crate) struct Reader<S> {
+        decoder: Decoder,
+        rest: S,
+    }
+
+    /// The first `count` bytes of `rest`, or all of them, taken from it.
+    fn take<'a>(rest: &mut &'a [u8], count: u64) -> &'a [u8] {
+        let count = usize::try_from(count).map_or(rest.len(), |count| count.min(rest.len()));
+        let (taken, after) = rest.split_at(count);
+        *rest = after;
+        taken
+    }
+
+    impl<'a> Reader<&'a [u8]> {
+        pub(crate) fn new(archive: &'a [u8]) -> Reader<&'a [u8]> {
+            Reader {
+                decoder: Decoder::new(),
+                rest: archive,
+            }
+        }
+
+        pub(crate) fn with_level(mut self, level: Level) -> Reader<&'a [u8]> {
+            self.decoder = self.decoder.with_level(level);
+            self
+        }
+
+        pub(crate) fn with_global_headers(mut self, globals: GlobalHeaders) -> Reader<&'a [u8]> {
+            self.decoder = self.decoder.with_global_headers(globals);
+            self
+        }
+
+        pub(crate) fn with_limits(mut self, limits: Limits) -> Reader<&'a [u8]> {
+            self.decoder = self.decoder.with_limits(limits);
+            self
+        }
+
+        pub(crate) fn next_entry(&mut self) -> Result<Option<Entry>, Error> {
+            loop {
+                match self.decoder.step()? {
+                    Step::Read(buf) => {
+                        let bytes = take(&mut self.rest, buf.len() as u64);
+                        buf[..bytes.len()].copy_from_slice(bytes);
+                        self.decoder.filled(bytes.len());
+                    }
+                    Step::Skip(count) => {
+                        let skipped = take(&mut self.rest, count).len();
+                        self.decoder.skipped(skipped as u64);
+                    }
+                    Step::Entry(entry) => return Ok(Some(entry)),
+                    Step::End => return Ok(None),
+                }
+            }
+        }
+
+        pub(crate) fn finish(&mut self, limit: u64) -> Result<(), Error> {
+            self.decoder.finish(limit);
+            while self.next_entry()?.is_some() {}
+            Ok(())
+        }
+
+        pub(crate) fn trailing_global(&self) -> &PaxRecords {
+            self.decoder.trailing_global()
+        }
+
+        pub(crate) fn data(&mut self) -> Data<'_, 'a> {
+            Data {
+                reader: self,
+                stored: false,
+            }
+        }
+
+        pub(crate) fn stored_data(&mut self) -> Data<'_, 'a> {
+            Data {
+                reader: self,
+                stored: true,
+            }
+        }
+    }
+
+    pub(crate) struct Data<'r, 'a> {
+        reader: &'r mut Reader<&'a [u8]>,
+        stored: bool,
+    }
+
+    impl Read for Data<'_, '_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let decoder = &mut self.reader.decoder;
+            let chunk = if self.stored {
+                decoder.stored_data()
+            } else {
+                decoder.data()
+            };
+            let count = match chunk.map_err(io::Error::other)? {
+                Chunk::End => 0,
+                Chunk::Zeros(count) => {
+                    let count = usize::try_from(count).map_or(buf.len(), |c| c.min(buf.len()));
+                    buf[..count].fill(0);
+                    decoder.data_read(count as u64);
+                    count
+                }
+                Chunk::Read(count) => {
+                    let bytes = take(&mut self.reader.rest, count.min(buf.len() as u64));
+                    buf[..bytes.len()].copy_from_slice(bytes);
+                    decoder.data_read(bytes.len() as u64);
+                    if bytes.is_empty() {
+                        decoder.data().map_err(io::Error::other)?;
+                    }
+                    bytes.len()
+                }
+            };
+            Ok(count)
+        }
+    }
 }

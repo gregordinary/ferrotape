@@ -1,6 +1,8 @@
 //! A reader over a source that can seek: it passes over what it does not
 //! deliver, and reads what a reader reading through reads.
 
+#![cfg(feature = "std")]
+
 mod support;
 
 use std::cell::Cell;

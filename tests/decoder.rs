@@ -12,8 +12,8 @@ use std::future::Future;
 use std::pin::{Pin, pin};
 use std::task::{Context, Poll, Waker};
 
-use ferrotape::{Chunk, Decoder, Entry, Error, ErrorKind, Level, Reader, Step, Truncation};
-use support::{BLOCK, Header, Tar, pax_records, read_whole};
+use ferrotape::{Chunk, Decoder, Entry, Error, ErrorKind, Level, Step, Truncation};
+use support::{BLOCK, Header, Reader, Tar, pax_records, read_whole};
 
 /// What a step asks for, without the buffer: how much may be read into it,
 /// or passed over.

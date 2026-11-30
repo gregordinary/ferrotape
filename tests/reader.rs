@@ -1,6 +1,8 @@
 //! The reader: framing members, the metadata that describes them, limits,
 //! and how a read fails.
 
+#![cfg(feature = "std")]
+
 mod support;
 
 use std::io::{self, Read};

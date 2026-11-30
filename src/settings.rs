@@ -9,6 +9,7 @@
 /// ```
 /// let mut limits = ferrotape::Limits::default();
 /// limits.metadata = 4 << 20;
+/// # #[cfg(feature = "std")]
 /// let reader = ferrotape::Reader::new(&b""[..]).with_limits(limits);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

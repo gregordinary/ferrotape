@@ -3,11 +3,10 @@
 
 mod support;
 
-use ferrotape::{
-    EntryKind, Error, ErrorKind, Keyword, Level, Numeric, PaxFraming, Reader, Timestamp,
-};
+use ferrotape::{EntryKind, Error, ErrorKind, Keyword, Level, Numeric, PaxFraming, Timestamp};
 use support::{
-    BLOCK, Header, Tar, first_at, pax_record, pax_records, with_records, with_records_at,
+    BLOCK, Header, Reader, Tar, first_at, pax_record, pax_records, read_whole, with_records,
+    with_records_at,
 };
 
 /// An archive whose extended header holds `records`, then a directory.
@@ -44,7 +43,7 @@ fn records_override_the_header_they_describe() {
     assert_eq!(entry.path(), b"some/long/file/name");
     assert_eq!(entry.size(), 5);
     assert_eq!(entry.mtime().secs(), 1_720_000_000);
-    assert_eq!(reader.read_entry(5).unwrap(), b"hello");
+    assert_eq!(read_whole(reader.data(), 5).unwrap(), b"hello");
     assert!(reader.next_entry().unwrap().is_none());
 }
 

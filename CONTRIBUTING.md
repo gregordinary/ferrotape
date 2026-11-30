@@ -74,31 +74,61 @@ trip.
 cargo fmt --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
+cargo clippy -p ferrotape --all-targets --no-default-features -- -D warnings
+cargo test -p ferrotape --no-default-features
 cargo doc --workspace --all-features --no-deps    # RUSTDOCFLAGS='-D warnings'
 cargo build --lib --target wasm32-unknown-unknown
 cargo build --lib --target x86_64-pc-windows-msvc
 cargo build --lib --no-default-features --target thumbv7em-none-eabihf
 cargo clippy --lib --target wasm32-unknown-unknown -- -D warnings
 cargo clippy --lib --no-default-features --target thumbv7em-none-eabihf -- -D warnings
+cargo package --locked
 cargo +1.91 test --workspace --all-features    # RUSTFLAGS='-D warnings'
 cargo deny check licenses advisories sources
 cargo deny --manifest-path fuzz/Cargo.toml check licenses advisories sources
 ```
 
-The builds for WebAssembly, with no operating system beneath it, and for
-Windows show that the library uses nothing particular to Unix. A stray use of
-a Unix-only interface fails to build there, where on Linux it would compile.
-The build for `thumbv7em-none-eabihf`, a target with no standard library,
-shows that without its `std` feature the library needs only `core` and
-`alloc`. Clippy runs again on the two 32-bit targets, since some lints turn
-on the width of a pointer.
+The tests without the `std` feature are those of what the reader reads, run
+through a `Decoder`. The builds for WebAssembly, with no operating system
+beneath it, and for Windows show that the library uses nothing particular to
+Unix. A stray use of a Unix-only interface fails to build there, where on
+Linux it would compile. The build for `thumbv7em-none-eabihf`, a target with
+no standard library, shows that without its `std` feature the library needs
+only `core` and `alloc`. Clippy runs again on the two 32-bit targets, since
+some lints turn on the width of a pointer.
+
+`cargo package` builds the crate from the files it publishes, and refuses a
+tree with uncommitted changes unless given `--allow-dirty`.
 
 The `+1.91` run is the tests under the minimum supported Rust version, which
-sits below the pinned toolchain, and needs that toolchain installed. The two
-`cargo deny` runs check the licenses, advisories and sources of the library's
-dependency graph and of the fuzzing harness's. The harness holds the only
-third-party crates. Both runs need
+sits below the pinned toolchain, and needs that toolchain installed. The
+minimum is raised only in a new minor version, such as 0.2.0 after 0.1.x, and
+the changelog records it. Every 0.1.x release, one that fixes a security
+issue included, builds on the version that 0.1.0 does.
+
+The two `cargo deny` runs check the licenses, advisories and sources of the
+library's dependency graph and of the fuzzing harness's. The harness holds
+the only third-party crates. Both runs need
 [cargo-deny](https://github.com/EmbarkStudios/cargo-deny).
+
+CI also runs the tests on a 32-bit target and on a big-endian one. The first
+needs no 32-bit compiler, since the toolchain's own linker links it:
+
+```sh
+rustup target add i686-unknown-linux-musl
+CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
+    cargo test --workspace --all-features --target i686-unknown-linux-musl
+```
+
+The second runs under qemu-user. On Debian or Ubuntu, with
+`gcc-s390x-linux-gnu`, `libc6-dev-s390x-cross` and `qemu-user` installed:
+
+```sh
+rustup target add s390x-unknown-linux-gnu
+CARGO_TARGET_S390X_UNKNOWN_LINUX_GNU_LINKER=s390x-linux-gnu-gcc \
+    CARGO_TARGET_S390X_UNKNOWN_LINUX_GNU_RUNNER='qemu-s390x -L /usr/s390x-linux-gnu' \
+    cargo test --workspace --all-features --target s390x-unknown-linux-gnu
+```
 
 The public API is recorded in `public-api.txt`, and CI fails on any change to
 it that the file does not show. A change that adds to or alters the API

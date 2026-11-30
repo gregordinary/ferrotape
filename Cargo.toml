@@ -8,7 +8,7 @@ repository = "https://github.com/gregordinary/ferrotape"
 documentation = "https://docs.rs/ferrotape"
 description = "A tape archive (tar) reader and header writer for untrusted input: ustar, pax, GNU and v7, in safe Rust with no dependencies."
 keywords = ["tar", "archive", "pax", "ustar", "parser"]
-categories = ["encoding", "parser-implementations"]
+categories = ["encoding", "parser-implementations", "no-std"]
 # What ships is the library and its documentation. Everything else in the
 # repository is a development input, and stays there, where the checks run.
 include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-APACHE", "/LICENSE-MIT"]

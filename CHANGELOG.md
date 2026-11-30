@@ -9,7 +9,8 @@ caller must act on is prefixed **Breaking.**
 ferrotape's contract includes which archives it reads and refuses, what it
 reports for their members, and the bytes it writes. A change to any of them
 is recorded, with what it changes, even when no signature of the public API
-does.
+does. The minimum supported Rust version is raised only in a new minor
+version, with an entry here.
 
 ## [Unreleased]
 
@@ -59,6 +60,7 @@ does.
   both.
 - `ErrorKind` and `HeaderError` debug their byte strings as escaped text, such
   as `RepeatedKeyword { keyword: "k" }`, rather than as lists of numbers.
+- The crate is listed under `no-std` on crates.io.
 
 ### Fixed
 

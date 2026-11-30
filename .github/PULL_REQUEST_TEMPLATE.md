@@ -17,12 +17,18 @@
 - [ ] `cargo fmt --check`
 - [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings`
 - [ ] `cargo test --workspace --all-features`
+- [ ] `cargo clippy -p ferrotape --all-targets --no-default-features -- -D warnings`
+- [ ] `cargo test -p ferrotape --no-default-features`
 - [ ] `cargo doc --workspace --all-features --no-deps` with `RUSTDOCFLAGS='-D warnings'`
 - [ ] `cargo build --lib --target wasm32-unknown-unknown`
 - [ ] `cargo build --lib --target x86_64-pc-windows-msvc`
 - [ ] `cargo build --lib --no-default-features --target thumbv7em-none-eabihf`
 - [ ] `cargo clippy --lib --target wasm32-unknown-unknown -- -D warnings`
 - [ ] `cargo clippy --lib --no-default-features --target thumbv7em-none-eabihf -- -D warnings`
+- [ ] `cargo package --locked`
+- [ ] `cargo test --workspace --all-features` with `--target i686-unknown-linux-musl`,
+      and with `--target s390x-unknown-linux-gnu`, if it reads or writes
+      otherwise
 - [ ] `cargo +1.91 test --workspace --all-features` with `RUSTFLAGS='-D warnings'`
 - [ ] `cargo deny check licenses advisories sources`, and
       `cargo deny --manifest-path fuzz/Cargo.toml check licenses advisories sources`,
