@@ -14,7 +14,7 @@ use crate::sparse;
 
 /// The keyword prefix of a record holding an extended attribute, the
 /// attribute's name following it.
-const XATTR: &[u8] = b"SCHILY.xattr.";
+pub(crate) const XATTR: &[u8] = b"SCHILY.xattr.";
 
 /// The keyword prefix of bsdtar's second record of an extended attribute: the
 /// name follows it URL-encoded, and the value is base64.
@@ -636,10 +636,7 @@ fn check_xattrs(data: &[u8], seen: &Seen<'_>) -> Result<(), ErrorKind> {
 /// `spelled` with `value`, that the readers extract as different attributes:
 /// see [`check_xattrs`]. `None` where they extract it alike.
 fn xattr_flaw(keyword: &[u8], spelled: &[u8], value: &[u8]) -> Option<ErrorKind> {
-    let escapes = spelled
-        .windows(3)
-        .any(|escape| escape == b"%3D" || escape == b"%25");
-    if escapes || spelled.is_empty() {
+    if !xattr_name_reads_alike(spelled) {
         return Some(ErrorKind::XattrName {
             keyword: keyword.to_vec(),
         });
@@ -650,6 +647,17 @@ fn xattr_flaw(keyword: &[u8], spelled: &[u8], value: &[u8]) -> Option<ErrorKind>
         });
     }
     None
+}
+
+/// Whether the readers of `SCHILY.xattr.` records read `name`, as one spells
+/// an attribute's name, as the same attribute. An empty name is none to GNU
+/// tar and bsdtar, and one to Go. GNU tar undoes `%3D` and `%25`, and bsdtar
+/// and Go do not.
+pub(crate) fn xattr_name_reads_alike(name: &[u8]) -> bool {
+    !name.is_empty()
+        && !name
+            .windows(3)
+            .any(|escape| escape == b"%3D" || escape == b"%25")
 }
 
 /// Refuses an `RHT.security.selinux` record, of the records `selinux`

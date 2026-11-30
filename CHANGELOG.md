@@ -50,6 +50,8 @@ does.
   `ErrorKind::Sparse(SparseFlaw::PaxForm)`, at the member's header. 0.1.0
   refuses one of two or more regions as `ErrorKind::RepeatedKeyword`, at its
   extended header. `Strict` reads nothing it did not.
+- `Header` writes an extended attribute whose name begins with a space or a
+  tab, which 0.1.0 refuses. GNU tar, bsdtar and Go read the name as it is.
 - A sparse member's map takes less memory to read. A format 0.1 map and
   the extended header that holds it take up to five times the header's size,
   and in 0.1.0 up to nine. A format 1.0 map takes up to eight

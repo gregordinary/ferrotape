@@ -9,7 +9,7 @@ use crate::entry::{EntryKind, Timestamp};
 use crate::error::Keyword;
 use crate::escaped::Escaped;
 use crate::header::{BLOCK, Draft, Number, SIZE_LIMIT, Text};
-use crate::pax::{HOLES, push_decimal, push_record};
+use crate::pax::{HOLES, XATTR, push_decimal, push_record, xattr_name_reads_alike};
 use crate::settings::Limits;
 
 /// The header of a member to write: its path, its kind, and its metadata.
@@ -422,10 +422,9 @@ impl Header {
             }
         }
         for (name, value) in &self.xattrs {
-            let escapes = name
-                .windows(3)
-                .any(|escape| escape == b"%3D" || escape == b"%25");
-            if !writable_keyword(name) || escapes {
+            // The name follows the prefix in its record's keyword, so a blank
+            // it begins with does not begin the keyword.
+            if !xattr_name_reads_alike(name) || ends_keyword(name) {
                 return Err(HeaderError::XattrName { name: name.clone() });
             }
             if value.is_empty() {
@@ -568,9 +567,6 @@ fn write_record(records: &mut Vec<u8>, keyword: &[u8], value: &[u8]) -> Result<(
     }
     push_record(records, keyword, value).ok_or(HeaderError::MetadataTooLarge)
 }
-
-/// The keyword prefix of a record holding an extended attribute.
-const XATTR: &[u8] = b"SCHILY.xattr.";
 
 /// The typeflag of a member of `kind`.
 fn typeflag(kind: EntryKind) -> u8 {
@@ -719,9 +715,13 @@ fn push_pax_time(out: &mut Vec<u8>, time: Timestamp) {
 /// space or a tab, which GNU tar passes over and the others keep. A record's
 /// length frames it, so a newline is read alike by every reader.
 fn writable_keyword(keyword: &[u8]) -> bool {
-    !keyword.is_empty()
-        && !matches!(keyword.first(), Some(b' ' | b'\t'))
-        && !keyword.iter().any(|byte| matches!(byte, b'=' | 0))
+    !keyword.is_empty() && !matches!(keyword.first(), Some(b' ' | b'\t')) && !ends_keyword(keyword)
+}
+
+/// Whether `text` holds a byte that ends a record's keyword for some reader:
+/// `=`, or a NUL.
+fn ends_keyword(text: &[u8]) -> bool {
+    text.iter().any(|byte| matches!(byte, b'=' | 0))
 }
 
 /// Whether `keyword` is one a caller's record may not use. The writer derives

@@ -548,6 +548,27 @@ fn a_header_that_cannot_read_back_as_set_is_refused() {
 }
 
 #[test]
+fn an_attribute_name_may_begin_with_a_blank() {
+    // A keyword may not, and the name is not the keyword's beginning. GNU
+    // tar, bsdtar and Go read the name as it is.
+    let mut spec = Spec::file("f", 0);
+    spec.xattrs = [&b" user.x"[..], b"\tuser.x", b" ", b"user. x", b"user.x "]
+        .map(|name| (name.to_vec(), b"v".to_vec()))
+        .to_vec();
+    round_trip(&[spec]);
+    for keyword in [&b" user.x"[..], b"\tuser.x"] {
+        let mut header = Header::file("f", 0);
+        header.add_record(keyword, "v");
+        assert_eq!(
+            header.encode(),
+            Err(HeaderError::Keyword {
+                keyword: keyword.to_vec()
+            }),
+        );
+    }
+}
+
+#[test]
 fn an_attribute_name_no_spelling_reads_back_alike_is_refused() {
     for name in [
         &b""[..],
