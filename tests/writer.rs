@@ -851,6 +851,53 @@ fn into_inner_returns_the_destination_without_the_end_marker() {
 }
 
 #[test]
+fn abandon_returns_the_destination_as_it_stands() {
+    /// What was written, and whether it was flushed.
+    #[derive(Default)]
+    struct Flushed(Vec<u8>, bool);
+    impl Write for Flushed {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.1 = true;
+            Ok(())
+        }
+    }
+    // After a failure, it holds what had been written: a whole member, then
+    // the header and half the data of the next.
+    let mut writer = Writer::new(Flushed::default());
+    writer
+        .append(&Header::file("whole", 2), &b"hi"[..])
+        .unwrap();
+    writer
+        .append(&Header::file("short", 10), &b"12345"[..])
+        .unwrap_err();
+    let Flushed(out, flushed) = writer.abandon();
+    assert!(!flushed);
+    assert_eq!(out.len(), 1024 + 512 + 5);
+    let mut reader = Reader::new(&out[..]);
+    assert_eq!(reader.next_entry().unwrap().unwrap().path(), b"whole");
+    assert_eq!(reader.next_entry().unwrap().unwrap().path(), b"short");
+    let err = reader.next_entry().unwrap_err();
+    assert_eq!(
+        err.kind(),
+        &ErrorKind::Truncated(ferrotape::Truncation::Data)
+    );
+
+    // Without one, the members alone, with no end marker and no flush.
+    let mut writer = Writer::new(Flushed::default());
+    writer
+        .append(&Header::file("whole", 2), &b"hi"[..])
+        .unwrap();
+    let Flushed(out, flushed) = writer.abandon();
+    assert!(!flushed);
+    assert_eq!(out.len(), 1024);
+    assert!(Writer::new(Vec::new()).abandon().is_empty());
+}
+
+#[test]
 fn data_that_ends_early_or_fails_breaks_the_archive() {
     let mut writer = Writer::new(Vec::new());
     let err = writer

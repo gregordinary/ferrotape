@@ -577,14 +577,16 @@ impl core::marker::Unpin for ferrotape::Timestamp
 impl core::marker::UnsafeUnpin for ferrotape::Timestamp
 impl core::panic::unwind_safe::RefUnwindSafe for ferrotape::Timestamp
 impl core::panic::unwind_safe::UnwindSafe for ferrotape::Timestamp
-pub struct ferrotape::Writer<W: std::io::Write>
+pub struct ferrotape::Writer<W>
 impl<W: std::io::Write> ferrotape::Writer<W>
 pub fn ferrotape::Writer<W>::append(&mut self, &ferrotape::Header, impl std::io::Read) -> core::result::Result<(), ferrotape::WriteError>
 pub fn ferrotape::Writer<W>::finish(self) -> core::result::Result<W, ferrotape::WriteError>
-pub fn ferrotape::Writer<W>::get_ref(&self) -> &W
 pub fn ferrotape::Writer<W>::into_inner(self) -> core::result::Result<W, ferrotape::WriteError>
 pub fn ferrotape::Writer<W>::new(W) -> ferrotape::Writer<W>
-impl<W: std::io::Write> core::fmt::Debug for ferrotape::Writer<W>
+impl<W> ferrotape::Writer<W>
+pub fn ferrotape::Writer<W>::abandon(self) -> W
+pub fn ferrotape::Writer<W>::get_ref(&self) -> &W
+impl<W> core::fmt::Debug for ferrotape::Writer<W>
 pub fn ferrotape::Writer<W>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<W> core::marker::Freeze for ferrotape::Writer<W> where W: core::marker::Freeze
 impl<W> core::marker::Send for ferrotape::Writer<W> where W: core::marker::Send

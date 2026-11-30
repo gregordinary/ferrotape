@@ -19,7 +19,8 @@ const CHUNK: usize = 64 * 1024;
 /// whose header cannot be encoded is refused before anything of it is
 /// written, and the archive can go on. A failure while a member is being
 /// written leaves the archive inside that member, so every later call fails
-/// ([`WriteError::Broken`]).
+/// ([`WriteError::Broken`]). [`abandon`](Self::abandon) then returns the
+/// destination.
 ///
 /// ```
 /// use ferrotape::{Header, Reader, Writer};
@@ -34,7 +35,7 @@ const CHUNK: usize = 64 * 1024;
 /// assert_eq!(entry.path(), b"docs/");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-pub struct Writer<W: Write> {
+pub struct Writer<W> {
     inner: W,
     buffer: Vec<u8>,
     broken: bool,
@@ -148,6 +149,37 @@ impl<W: Write> Writer<W> {
         self.inner.flush().map_err(WriteError::Io)?;
         Ok(self.inner)
     }
+}
+
+impl<W> Writer<W> {
+    /// Returns the destination as it stands, whatever has been written to it.
+    /// Nothing more is written, not the end marker, and it is not flushed.
+    ///
+    /// For a caller whose archive cannot be completed, to truncate the file or
+    /// close the connection it was written to. After a failed
+    /// [`append`](Self::append), what was written ends inside that member, and
+    /// a reader refuses it. [`finish`](Self::finish) and
+    /// [`into_inner`](Self::into_inner) return the destination of an archive
+    /// that can go on, and drop it where they fail. A caller that keeps it
+    /// either way writes to it through `&mut`.
+    ///
+    /// ```
+    /// use ferrotape::{Header, WriteError, Writer};
+    ///
+    /// let mut writer = Writer::new(Vec::new());
+    /// writer.append(&Header::file("whole", 2), &b"hi"[..])?;
+    /// let whole = writer.get_ref().len();
+    /// // The data ends before the size the header states.
+    /// let failed = writer.append(&Header::file("short", 10), &b"hi"[..]);
+    /// assert!(matches!(failed, Err(WriteError::Data(_))));
+    /// let mut out = writer.abandon();
+    /// out.truncate(whole);
+    /// # assert_eq!(out.len(), 1024);
+    /// # Ok::<(), WriteError>(())
+    /// ```
+    pub fn abandon(self) -> W {
+        self.inner
+    }
 
     /// The destination.
     pub fn get_ref(&self) -> &W {
@@ -155,7 +187,7 @@ impl<W: Write> Writer<W> {
     }
 }
 
-impl<W: Write> fmt::Debug for Writer<W> {
+impl<W> fmt::Debug for Writer<W> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Writer")
             .field("broken", &self.broken)

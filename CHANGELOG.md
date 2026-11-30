@@ -14,6 +14,12 @@ version, with an entry here.
 
 ## [Unreleased]
 
+### Added
+
+- `Writer::abandon`, which returns the destination in any state, without
+  flushing it or writing the end marker. After a failed `append`, `finish` and
+  `into_inner` drop it.
+
 ### Changed
 
 - A member with a `SUN.holesdata` record is refused
