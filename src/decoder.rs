@@ -5,21 +5,11 @@ use alloc::vec::Vec;
 
 use crate::entry::Entry;
 use crate::error::{Error, ErrorKind, Truncation};
-use crate::header::BLOCK;
+use crate::header::{BLOCK, BLOCK_LEN};
 use crate::parser::{self, Parser, Request};
 use crate::pax::PaxRecords;
-use crate::settings::{GlobalHeaders, Level, Limits};
+use crate::settings::{GlobalHeaders, Level, Limits, RESERVE};
 use crate::sparse::{Region, Sparse};
-
-/// [`BLOCK`] as the type sizes and offsets are counted in.
-const BLOCK_LEN: u64 = BLOCK as u64;
-
-/// The most room made at once for a metadata member's data.
-///
-/// A declared size is the archive's claim until the bytes arrive. The buffer
-/// grows by this much at a time, with what the archive holds. Metadata
-/// is a few kilobytes in practice, so this covers it in one step.
-const RESERVE: u64 = 64 * 1024;
 
 /// A tar archive reader that performs no I/O: its caller moves the bytes.
 ///
@@ -139,8 +129,8 @@ pub struct Decoder {
     /// at [`Level::Strict`], a block of a sparse map, or what follows the
     /// archive.
     block: [u8; BLOCK],
-    /// How much of `block` has been filled.
-    filled: usize,
+    /// How much of `block` has arrived.
+    arrived: usize,
     /// Set when [`step`](Self::step) answers [`Step::Read`], until
     /// [`filled`](Self::filled) answers it.
     reading: bool,
@@ -160,11 +150,11 @@ enum Want {
     /// [`Decoder::block`].
     Block { at: u64 },
     /// The data of the metadata member the request describes. `data` is the
-    /// room made so far, of which `filled` bytes have arrived.
+    /// room made so far, of which `arrived` bytes have arrived.
     Metadata {
         request: Request,
         data: Vec<u8>,
-        filled: usize,
+        arrived: usize,
     },
     /// Bytes to pass over, then what comes after them.
     Skip { remaining: u64, then: Then },
@@ -372,7 +362,7 @@ impl Decoder {
             offset: 0,
             want: Want::Block { at: 0 },
             block: [0; BLOCK],
-            filled: 0,
+            arrived: 0,
             reading: false,
             ended: false,
             finish: None,
@@ -439,11 +429,11 @@ impl Decoder {
             return;
         }
         let room = match &self.want {
-            Want::Block { .. } => BLOCK.saturating_sub(self.filled),
+            Want::Block { .. } => BLOCK.saturating_sub(self.arrived),
             Want::Trailing { remaining, .. } => {
-                trailing_window(*remaining).saturating_sub(self.filled)
+                trailing_window(*remaining).saturating_sub(self.arrived)
             }
-            Want::Metadata { data, filled, .. } => data.len().saturating_sub(*filled),
+            Want::Metadata { data, arrived, .. } => data.len().saturating_sub(*arrived),
             Want::Skip { .. } | Want::Member(_) | Want::End => return,
         };
         let count = count.min(room);
@@ -451,10 +441,10 @@ impl Decoder {
             self.ended = true;
             return;
         }
-        if let Want::Metadata { filled, .. } = &mut self.want {
-            *filled = filled.saturating_add(count);
+        if let Want::Metadata { arrived, .. } = &mut self.want {
+            *arrived = arrived.saturating_add(count);
         } else {
-            self.filled = self.filled.saturating_add(count);
+            self.arrived = self.arrived.saturating_add(count);
         }
         self.offset = self.offset.saturating_add(count as u64);
     }
@@ -602,12 +592,12 @@ impl Decoder {
     /// part of the block that what follows may fill.
     fn window(&mut self) -> &mut [u8] {
         match &mut self.want {
-            Want::Metadata { data, filled, .. } => data.get_mut(*filled..).unwrap_or_default(),
+            Want::Metadata { data, arrived, .. } => data.get_mut(*arrived..).unwrap_or_default(),
             Want::Trailing { remaining, .. } => {
                 let window = trailing_window(*remaining);
                 self.block.get_mut(..window).unwrap_or_default()
             }
-            _ => self.block.get_mut(self.filled..).unwrap_or_default(),
+            _ => self.block.get_mut(self.arrived..).unwrap_or_default(),
         }
     }
 
@@ -641,12 +631,12 @@ impl Decoder {
         loop {
             match &mut self.want {
                 Want::Block { at } => {
-                    if self.filled < BLOCK && !self.ended {
+                    if self.arrived < BLOCK && !self.ended {
                         return Ok(Ready::Read);
                     }
                     let at = *at;
-                    let filled = core::mem::take(&mut self.filled);
-                    let bytes = self.block.get(..filled).unwrap_or_default();
+                    let arrived = core::mem::take(&mut self.arrived);
+                    let bytes = self.block.get(..arrived).unwrap_or_default();
                     let step = self.parser.block(at, bytes)?;
                     if let Some(ready) = self.take(step) {
                         return Ok(ready);
@@ -655,10 +645,10 @@ impl Decoder {
                 Want::Metadata {
                     request,
                     data,
-                    filled,
+                    arrived,
                 } => {
                     let size = request.size();
-                    let arrived = *filled as u64;
+                    let arrived = *arrived as u64;
                     if arrived < size {
                         if self.ended {
                             return Err(Error::new(
@@ -666,7 +656,7 @@ impl Decoder {
                                 ErrorKind::Truncated(Truncation::Data),
                             ));
                         }
-                        let end = size.min(arrived.saturating_add(RESERVE));
+                        let end = size.min(arrived.saturating_add(RESERVE as u64));
                         let end = usize::try_from(end).unwrap_or(usize::MAX);
                         if data.len() < end {
                             data.resize(end, 0);
@@ -719,15 +709,15 @@ impl Decoder {
                     zeros_only,
                     at,
                 } => {
-                    let filled = core::mem::take(&mut self.filled);
-                    if filled == 0 {
+                    let arrived = core::mem::take(&mut self.arrived);
+                    if arrived == 0 {
                         if self.ended {
                             self.want = Want::End;
                             continue;
                         }
                         return Ok(Ready::Read);
                     }
-                    let bytes = self.block.get(..filled).unwrap_or_default();
+                    let bytes = self.block.get(..arrived).unwrap_or_default();
                     if *zeros_only && let Some(first) = bytes.iter().position(|byte| *byte != 0) {
                         return Err(Error::new(
                             at.saturating_add(first as u64),
@@ -735,7 +725,7 @@ impl Decoder {
                         ));
                     }
                     let limit = *limit;
-                    *remaining = remaining.checked_sub(filled as u64).ok_or_else(|| {
+                    *remaining = remaining.checked_sub(arrived as u64).ok_or_else(|| {
                         Error::new(self.offset, ErrorKind::TrailingLimit { limit })
                     })?;
                     *at = self.offset;
@@ -757,7 +747,7 @@ impl Decoder {
                             ErrorKind::TrailingLimit { limit },
                         )
                     })?;
-                    self.filled = 0;
+                    self.arrived = 0;
                     self.want = Want::Trailing {
                         limit,
                         remaining,
@@ -770,21 +760,21 @@ impl Decoder {
     }
 
     /// Acts on what the parser asks for, returning what is ready to deliver.
-    fn take(&mut self, step: parser::Step) -> Option<Ready> {
+    fn take(&mut self, step: parser::Ask) -> Option<Ready> {
         match step {
-            parser::Step::Block => {
+            parser::Ask::Block => {
                 self.want = Want::Block { at: self.offset };
                 None
             }
-            parser::Step::Metadata(request) => {
+            parser::Ask::Metadata(request) => {
                 self.want = Want::Metadata {
                     request,
                     data: Vec::new(),
-                    filled: 0,
+                    arrived: 0,
                 };
                 None
             }
-            parser::Step::Member(entry) => {
+            parser::Ask::Member(entry) => {
                 let stored = entry.stored_len();
                 self.want = Want::Member(Member {
                     remaining: stored,
@@ -801,7 +791,7 @@ impl Decoder {
                     Some(Ready::Entry(entry))
                 }
             }
-            parser::Step::End => {
+            parser::Ask::End => {
                 self.want = Want::End;
                 None
             }

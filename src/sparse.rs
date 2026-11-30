@@ -26,7 +26,7 @@ use alloc::vec::Vec;
 
 use crate::error::SparseFlaw;
 use crate::header::{self, BLOCK, SIZE_LIMIT};
-use crate::pax::PaxRecords;
+use crate::pax::{self, PaxRecords};
 
 /// The prefix of the keywords that describe a pax sparse member.
 pub(crate) const PREFIX: &[u8] = b"GNU.sparse.";
@@ -209,6 +209,22 @@ pub(crate) fn old_header(block: &[u8; BLOCK]) -> Result<(Vec<Region>, u64, bool)
     Ok((regions, real_size, more))
 }
 
+/// Whether the block of a header that is not an old GNU sparse one holds its
+/// sparse fields. Those are a slot, or, where the member `has_data`, a real
+/// size.
+///
+/// bsdtar reads a GNU header's old sparse fields whatever its typeflag. A real
+/// size is a regular file's size to it, and a slot a map it fails on. GNU tar,
+/// Go and Python read the header's own.
+pub(crate) fn stray_fields(block: &[u8; BLOCK], has_data: bool) -> bool {
+    let holds = |field: core::ops::Range<usize>| {
+        block
+            .get(field)
+            .is_some_and(|field| field.iter().any(|byte| *byte != 0))
+    };
+    holds(HEADER_SLOTS) || (has_data && holds(HEADER_REAL_SIZE))
+}
+
 /// The regions an old GNU extension block adds to `regions`, and whether
 /// another follows it.
 pub(crate) fn old_extension(
@@ -302,7 +318,7 @@ pub(crate) struct PaxSparse {
 /// files. `name` and `realsize` may be repeated, the last taken, as every
 /// reader takes it. Any other record is given once.
 pub(crate) fn pax(records: &PaxRecords) -> Result<Option<PaxSparse>, SparseFlaw> {
-    let mut seen = Seen::default();
+    let mut seen = FormRecords::default();
     // Format 0.0's regions, and the offset read whose length has not been.
     let mut pairs: Vec<Region> = Vec::new();
     let mut offset: Option<u64> = None;
@@ -380,7 +396,7 @@ pub(crate) fn pax(records: &PaxRecords) -> Result<Option<PaxSparse>, SparseFlaw>
 
 /// The sparse records seen, each once.
 #[derive(Default)]
-struct Seen<'a> {
+struct FormRecords<'a> {
     major: Option<&'a [u8]>,
     minor: Option<&'a [u8]>,
     size: Option<&'a [u8]>,
@@ -423,16 +439,7 @@ fn map_record(map: &[u8]) -> Result<Option<Vec<Region>>, SparseFlaw> {
 /// A number in a record or a 0.1 map: decimal digits alone, at least one,
 /// small enough for a `u64`.
 fn decimal(text: &[u8]) -> Result<u64, SparseFlaw> {
-    if text.is_empty() {
-        return Err(SparseFlaw::Number);
-    }
-    text.iter().try_fold(0u64, |value, byte| {
-        let digit = char::from(*byte).to_digit(10).ok_or(SparseFlaw::Number)?;
-        value
-            .checked_mul(10)
-            .and_then(|value| value.checked_add(u64::from(digit)))
-            .ok_or(SparseFlaw::Number)
-    })
+    pax::decimal(text).map_err(|_| SparseFlaw::Number)
 }
 
 /// A format 1.0 map, read a block at a time from the start of the member's

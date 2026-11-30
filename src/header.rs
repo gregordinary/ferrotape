@@ -17,6 +17,9 @@ use crate::error::{HeaderField, Numeric};
 /// The size of a block, and of a header.
 pub(crate) const BLOCK: usize = 512;
 
+/// [`BLOCK`] as the type sizes and offsets are counted in.
+pub(crate) const BLOCK_LEN: u64 = BLOCK as u64;
+
 /// The least declared size refused, 2^60 bytes: bsdtar stops at a member
 /// declaring this much or more, where GNU tar, Go and Python read on. No
 /// member's data comes near it.
@@ -54,8 +57,13 @@ const STAR_ATIME: Range<usize> = 476..488;
 /// star's change time, after its access time.
 const STAR_CTIME: Range<usize> = 488..500;
 
+/// GNU's magic and version, which an old GNU sparse header holds.
+const GNU_MAGIC: &[u8; 8] = b"ustar  \0";
+/// POSIX's magic and version, which a pax sparse member's header holds.
+const POSIX_MAGIC: &[u8; 8] = b"ustar\x0000";
+
 /// The header layout a block holds, by its six bytes of magic alone. The
-/// version is weighed where it matters (`Fields::exact_magic`).
+/// version is weighed where it matters (`Fields::exact`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Magic {
     /// `ustar\0`, which POSIX follows with the version `00`: POSIX ustar,
@@ -65,6 +73,15 @@ pub(crate) enum Magic {
     Gnu,
     /// Neither: pre-POSIX v7, whose header ends at byte 257.
     V7,
+}
+
+/// Whose magic and version a block holds exactly.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Exact {
+    /// POSIX's, `ustar\0` and `00`.
+    Posix,
+    /// GNU's, `ustar ` and ` \0`.
+    Gnu,
 }
 
 /// What one header block states, before any metadata member before it is
@@ -114,9 +131,8 @@ pub(crate) struct Fields<'a> {
     /// The readers read those fields from some such headers and not from
     /// others.
     pub(crate) unknown_magic: bool,
-    /// Whether the magic and version are exactly POSIX's, `ustar\0` and
-    /// `00`, or GNU's, `ustar ` and ` \0`.
-    pub(crate) exact_magic: bool,
+    /// Whose magic and version these are exactly, where they are either's.
+    pub(crate) exact: Option<Exact>,
 }
 
 impl Fields<'_> {
@@ -157,7 +173,7 @@ fn in_block(start: usize, own: &[u8], stated: Option<Vec<u8>>) -> Name {
 
 /// Why a block is not read as a header.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Flaw {
+pub(crate) enum HeaderFlaw {
     /// Neither magic nor a checksum that matches: not a header at all.
     NotAHeader,
     /// The magic, and a checksum that does not match: a damaged header.
@@ -167,7 +183,7 @@ pub(crate) enum Flaw {
 }
 
 /// Reads a header block.
-pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Fields<'_>, Flaw> {
+pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Fields<'_>, HeaderFlaw> {
     // POSIX writes `ustar\0` and the version `00`; GNU writes `ustar ` and
     // ` \0`. A v7 header has neither, those bytes being part of its unused
     // tail, so the magic decides only whether the fields past byte 257 are
@@ -184,8 +200,8 @@ pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Fields<'_>, Flaw> {
     // likely no tar archive at all.
     if !checksum_matches(block) {
         return Err(match magic {
-            Magic::Posix | Magic::Gnu => Flaw::Checksum,
-            Magic::V7 => Flaw::NotAHeader,
+            Magic::Posix | Magic::Gnu => HeaderFlaw::Checksum,
+            Magic::V7 => HeaderFlaw::NotAHeader,
         });
     }
 
@@ -211,7 +227,7 @@ pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Fields<'_>, Flaw> {
     // plausible permission set, setuid and setgid included, or an unrelated
     // id, so a negative one is refused. Nothing is lost by refusing: an
     // archive that means mode 0o7777 or uid 4294967295 spells it directly.
-    let field = |field: HeaderField| move |problem| Flaw::Field(field, problem);
+    let field = |field: HeaderField| move |problem| HeaderFlaw::Field(field, problem);
     let mode = unsigned(&block[MODE]).map_err(field(HeaderField::Mode))?;
     let uid = unsigned(&block[UID]).map_err(field(HeaderField::Uid))?;
     let gid = unsigned(&block[GID]).map_err(field(HeaderField::Gid))?;
@@ -273,17 +289,16 @@ pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Fields<'_>, Flaw> {
     // Python read the names and devices, and Python reads them under any
     // magic at all. So such a header is read only where those fields say
     // nothing.
-    let gnu = &block[MAGIC_VERSION] == b"ustar  \0";
-    let unknown_magic = magic != Magic::Posix && !gnu && {
+    let exact = match &block[MAGIC_VERSION] {
+        found if found == GNU_MAGIC => Some(Exact::Gnu),
+        found if found == POSIX_MAGIC => Some(Exact::Posix),
+        _ => None,
+    };
+    let unknown_magic = magic != Magic::Posix && exact != Some(Exact::Gnu) && {
         let names = !text(&block[UNAME]).is_empty() || !text(&block[GNAME]).is_empty();
         let device = matches!(block[TYPEFLAG], b'3' | b'4') && (major != 0 || minor != 0);
         names || device
     };
-    // The `tar` and `tar-core` crates apply metadata only under POSIX's
-    // magic with the version `00` and GNU's pair, and read it as a member
-    // under any other.
-    let exact_magic = gnu || &block[MAGIC_VERSION] == b"ustar\x0000";
-
     Ok(Fields {
         name,
         prefix: joined_prefix,
@@ -303,7 +318,7 @@ pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Fields<'_>, Flaw> {
         star_trailer: star,
         star_times,
         unknown_magic,
-        exact_magic,
+        exact,
     })
 }
 
@@ -554,6 +569,11 @@ fn largest_in(digits: usize) -> u64 {
         .map_or(u64::MAX, |bound| bound.saturating_sub(1))
 }
 
+/// Takes the answer of a [`Draft`]'s setter where the value is known to fit.
+pub(crate) fn placed(fits: bool) {
+    debug_assert!(fits, "a value known to fit its field");
+}
+
 /// A POSIX ustar header block being written: each field set in turn, then
 /// sealed with its checksum.
 pub(crate) struct Draft {
@@ -578,7 +598,7 @@ impl Draft {
             Number::DevMajor,
             Number::DevMinor,
         ] {
-            draft.octal(field, 0);
+            placed(draft.octal(field, 0));
         }
         draft
     }
@@ -586,6 +606,7 @@ impl Draft {
     /// Sets `field` to `text`, NUL-padded. The caller checks that `text` fits
     /// ([`Text::capacity`]). Where it does not, the field is left as it was
     /// and `false` returned.
+    #[must_use]
     pub(crate) fn text(&mut self, field: Text, text: &[u8]) -> bool {
         if text.len() > field.capacity() {
             return false;
@@ -606,6 +627,7 @@ impl Draft {
     /// Sets `field` to `value` as zero-padded octal digits and a NUL, the
     /// form every writer uses. Where `value` exceeds [`Number::octal_max`],
     /// the field is left as it was and `false` returned.
+    #[must_use]
     pub(crate) fn octal(&mut self, field: Number, value: u64) -> bool {
         if value > field.octal_max() {
             return false;
@@ -625,6 +647,7 @@ impl Draft {
     /// Sets `field` to `value` as octal digits filling it, with no NUL.
     /// Where `value` exceeds [`Number::filling_max`], the field is left as it
     /// was and `false` returned.
+    #[must_use]
     pub(crate) fn octal_filling(&mut self, field: Number, value: u64) -> bool {
         if value > field.filling_max() {
             return false;
@@ -640,6 +663,7 @@ impl Draft {
     /// complement, the first byte's high bit marking the form and the next
     /// holding the sign. Where the field's bits cannot hold `value`, the
     /// field is left as it was and `false` returned.
+    #[must_use]
     pub(crate) fn base256(&mut self, field: Number, value: i128) -> bool {
         let Some(slot) = self.block.get_mut(field.range()) else {
             return false;

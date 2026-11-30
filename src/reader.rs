@@ -8,15 +8,7 @@ use crate::decoder::{Chunk, Decoder, Step};
 use crate::entry::Entry;
 use crate::error::{Error, ErrorKind, Failure};
 use crate::pax::PaxRecords;
-use crate::settings::{GlobalHeaders, Level, Limits};
-
-/// The most [`Reader::read_entry`] reserves before a member's data arrives.
-///
-/// A declared size is the archive's claim until the bytes arrive, so the
-/// reservation is the smaller of it and this. The buffer grows from there with
-/// what the archive holds. Members read whole are a few kilobytes in
-/// practice, so this covers them in one allocation.
-const RESERVE: usize = 64 * 1024;
+use crate::settings::{GlobalHeaders, Level, Limits, RESERVE};
 
 /// The most read at once from a source to pass over a few bytes of it.
 const SCRATCH: usize = 4096;

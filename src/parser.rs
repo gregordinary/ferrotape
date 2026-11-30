@@ -1,7 +1,7 @@
 //! The reader's core, which performs no I/O: it is handed the archive's
 //! header blocks and metadata, and says what to read, skip or yield next.
 //!
-//! A driver runs it. It asks for a [`Step`] and acts on it in one of three
+//! A driver runs it. It asks for a [`Ask`] and acts on it in one of three
 //! ways:
 //!
 //! - It reads the next block, or a metadata member's data, and hands it over.
@@ -12,25 +12,21 @@
 //! Every reading rule lives here, so each way of
 //! moving bytes (a source read through, a source sought past) is a driver
 //! and nothing more.
+//!
+//! An archive that breaks several rules is refused for the first it breaks. A
+//! header is read before the metadata it heads, and metadata before the member
+//! it describes. A member's rules are in the order [`Parser::member`] checks
+//! them.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use crate::entry::{Entry, EntryKind, Timestamp};
 use crate::error::{Error, ErrorKind, Keyword, Metadata, SparseFlaw, Truncation};
-use crate::header::{self, BLOCK, Fields, Flaw};
+use crate::header::{self, BLOCK, BLOCK_LEN, Exact, Fields, HeaderFlaw};
 use crate::pax::{self, Applied, Held, PaxRecords};
 use crate::settings::{GlobalHeaders, Level, Limits};
 use crate::sparse::{self, MapReader, PaxForm, Region};
-
-/// [`BLOCK`] as the type sizes and offsets are counted in.
-const BLOCK_LEN: u64 = BLOCK as u64;
-
-/// GNU's magic and version, which an old GNU sparse header holds.
-const GNU_MAGIC: &[u8] = b"ustar  \0";
-
-/// POSIX's magic and version, which a pax sparse member's header holds.
-const POSIX_MAGIC: &[u8] = b"ustar\x0000";
 
 /// What the driver does next.
 #[derive(Debug)]
@@ -43,7 +39,7 @@ const POSIX_MAGIC: &[u8] = b"ustar\x0000";
         reason = "a step is acted on and dropped at once, so the member's size is a copy, not memory held"
     )
 )]
-pub(crate) enum Step {
+pub(crate) enum Ask {
     /// Read the next block, or as much of it as the stream holds, and hand it
     /// to [`Parser::block`].
     Block,
@@ -198,7 +194,7 @@ impl Parser {
 
     /// The block at offset `at` in the stream: [`BLOCK`] bytes, or fewer
     /// where the stream ends inside it, none where it ends before it.
-    pub(crate) fn block(&mut self, at: u64, bytes: &[u8]) -> Result<Step, Error> {
+    pub(crate) fn block(&mut self, at: u64, bytes: &[u8]) -> Result<Ask, Error> {
         match self.state {
             State::Header => self.header(at, bytes),
             State::AfterEnd => {
@@ -210,16 +206,16 @@ impl Parser {
                         at.saturating_add(first as u64),
                         ErrorKind::TrailingData,
                     )),
-                    None => Ok(Step::End),
+                    None => Ok(Ask::End),
                 }
             }
-            State::Ended => Ok(Step::End),
+            State::Ended => Ok(Ask::End),
             State::Map => self.map_block(at, bytes),
         }
     }
 
     /// The data of the metadata member `request` describes.
-    pub(crate) fn metadata(&mut self, request: Request, mut data: Vec<u8>) -> Result<Step, Error> {
+    pub(crate) fn metadata(&mut self, request: Request, mut data: Vec<u8>) -> Result<Ask, Error> {
         let at = request.at;
         let refuse = |kind| Error::new(at, kind);
         match request.kind {
@@ -266,11 +262,11 @@ impl Parser {
                 }
             }
         }
-        Ok(Step::Block)
+        Ok(Ask::Block)
     }
 
     /// A block at a header boundary.
-    fn header(&mut self, at: u64, bytes: &[u8]) -> Result<Step, Error> {
+    fn header(&mut self, at: u64, bytes: &[u8]) -> Result<Ask, Error> {
         let Ok(block) = <&[u8; BLOCK]>::try_from(bytes) else {
             // A stream that ends before its first header is whole is a file
             // of some other format, or an empty one; the tolerance of a
@@ -292,7 +288,7 @@ impl Parser {
             // is read to see that it holds nothing more.
             if self.level == Level::Strict {
                 self.state = State::AfterEnd;
-                return Ok(Step::Block);
+                return Ok(Ask::Block);
             }
             return Ok(step);
         }
@@ -301,10 +297,10 @@ impl Parser {
             Error::new(
                 at,
                 match flaw {
-                    Flaw::NotAHeader if at == 0 => ErrorKind::NotATar,
-                    Flaw::NotAHeader => ErrorKind::NotAHeader,
-                    Flaw::Checksum => ErrorKind::Checksum,
-                    Flaw::Field(field, problem) => ErrorKind::HeaderField { field, problem },
+                    HeaderFlaw::NotAHeader if at == 0 => ErrorKind::NotATar,
+                    HeaderFlaw::NotAHeader => ErrorKind::NotAHeader,
+                    HeaderFlaw::Checksum => ErrorKind::Checksum,
+                    HeaderFlaw::Field(field, problem) => ErrorKind::HeaderField { field, problem },
                 },
             )
         })?;
@@ -327,7 +323,7 @@ impl Parser {
         // A v7 global header is read as a global header by every reader, but
         // the others, without POSIX's or GNU's magic and version exactly, are
         // members to some (`MetadataWithoutMagic`).
-        if self.level == Level::Strict && !header.exact_magic && kind != Metadata::GlobalHeader {
+        if self.level == Level::Strict && header.exact.is_none() && kind != Metadata::GlobalHeader {
             return refuse(ErrorKind::MetadataWithoutMagic(kind));
         }
         // One metadata member of each kind describes the member after it. No
@@ -368,7 +364,7 @@ impl Parser {
             return refuse(ErrorKind::EmptyMetadata(kind));
         }
         let peek = !size.is_multiple_of(BLOCK as u64);
-        Ok(Step::Metadata(Request {
+        Ok(Ask::Metadata(Request {
             at,
             kind,
             size,
@@ -379,7 +375,7 @@ impl Parser {
     /// The archive's end at `at`, the archive ending just before `end`. These
     /// are a zero block's offset and the offset past it, or where the stream
     /// ends for both. Refused where metadata waits for a member it never gets.
-    fn ending(&mut self, at: u64, end: u64) -> Result<Step, Error> {
+    fn ending(&mut self, at: u64, end: u64) -> Result<Ask, Error> {
         if self.pending.waiting() {
             return Err(Error::new(at, ErrorKind::Truncated(Truncation::Member)));
         }
@@ -388,14 +384,17 @@ impl Parser {
         }
         self.end = end;
         self.state = State::Ended;
-        Ok(Step::End)
+        Ok(Ask::End)
     }
 
     /// The member `header` describes, at `at`, with the metadata read before
     /// it applied. A pax record takes precedence over a GNU long name or long
     /// link, and either over the header's own field. A global record applies
     /// beneath the member's own, where one applies.
-    fn member(&mut self, at: u64, block: &[u8; BLOCK], header: Fields<'_>) -> Result<Step, Error> {
+    ///
+    /// A member that breaks several rules is refused for the first, in the
+    /// order they are checked here.
+    fn member(&mut self, at: u64, block: &[u8; BLOCK], header: Fields<'_>) -> Result<Ask, Error> {
         let refuse = |kind| Error::new(at, kind);
         let flawed = |flaw| Error::new(at, ErrorKind::Sparse(flaw));
         let pending = core::mem::take(&mut self.pending);
@@ -429,43 +428,10 @@ impl Parser {
         };
         let old_sparse = header.typeflag == b'S';
         if old_sparse || pax_sparse.is_some() {
-            // `tar` reads a pax sparse member as a regular member of its
-            // stored data, under the header's name.
-            if self.level == Level::Strict && pax_sparse.is_some() {
-                return Err(flawed(SparseFlaw::PaxForm));
-            }
-            // GNU tar reads a header with star's times as star writes them in
-            // star's format, whatever its trailer, and a pax sparse member under
-            // it otherwise than the others, misframing what follows.
-            if pax_sparse.is_some() && (header.star_trailer || header.star_times) {
-                return Err(flawed(SparseFlaw::StarTrailer));
-            }
-            if old_sparse && (pax_sparse.is_some() || block.get(257..265) != Some(GNU_MAGIC)) {
-                return Err(flawed(if pax_sparse.is_some() {
-                    SparseFlaw::Records
-                } else {
-                    SparseFlaw::Magic
-                }));
-            }
-            if !old_sparse && header.typeflag != b'0' {
-                return Err(flawed(SparseFlaw::NotRegular));
-            }
-            // GNU tar reads a pax sparse member under GNU's magic, or none,
-            // as other data, and reads no member after it.
-            if !old_sparse && block.get(257..265) != Some(POSIX_MAGIC) {
-                return Err(flawed(SparseFlaw::Magic));
-            }
-            if applied.size.is_some() {
-                return Err(flawed(SparseFlaw::SizeRecord));
-            }
-            // Python applies no global record to an old GNU sparse member,
-            // where GNU tar applies them all.
-            if old_sparse
-                && self.globals == GlobalHeaders::Apply
-                && self.global_fields.sets_a_field()
-            {
-                return Err(flawed(SparseFlaw::Global));
-            }
+            let pax_form = pax_sparse.is_some();
+            let sized = applied.size.is_some();
+            self.check_sparse(&header, pax_form, sized)
+                .map_err(flawed)?;
             // GNU tar, bsdtar and Go name a pax sparse member by
             // `GNU.sparse.name` over a `path` record, and Python by whichever
             // comes last; Python takes a long name over it.
@@ -486,34 +452,6 @@ impl Parser {
                 return Err(flawed(SparseFlaw::Name));
             }
         }
-        if header.stray_prefix {
-            return Err(refuse(ErrorKind::PrefixArea));
-        }
-        // bsdtar reads a GNU header's old sparse fields whatever its
-        // typeflag: a real size as a regular file's size, and a slot as a
-        // map it fails on. GNU tar, Go and Python read the header's own.
-        if !old_sparse && block.get(257..265) == Some(GNU_MAGIC) {
-            let slots = block
-                .get(386..482)
-                .is_some_and(|slots| slots.iter().any(|byte| *byte != 0));
-            let real_size = block
-                .get(483..495)
-                .is_some_and(|field| field.iter().any(|byte| *byte != 0));
-            if slots || (real_size && !matches!(header.typeflag, b'1'..=b'6')) {
-                return Err(refuse(ErrorKind::SparseFields));
-            }
-        }
-        if header.unknown_magic {
-            return Err(refuse(ErrorKind::UnknownMagic));
-        }
-        if header.prefix_slash && named_by_header {
-            return Err(refuse(ErrorKind::PrefixSlash));
-        }
-        // Go reads a header ending in star's trailer as star's, its prefix
-        // the first 131 bytes.
-        if header.star_prefix && named_by_header {
-            return Err(refuse(ErrorKind::StarPrefix));
-        }
 
         // A trailing separator marks a directory, whatever the regular file's
         // typeflag says, as in the oldest archives. It is read from the
@@ -523,125 +461,28 @@ impl Parser {
         // separator, a rule read from the field would make a regular file a
         // directory, and read its data as the next header.
         let kind = EntryKind::of(header.typeflag, path.bytes(block));
-        // bsdtar takes a `SCHILY.realsize` record as the size of a file or a
-        // hard link, where the others ignore it. Every reader takes a sparse
-        // member's real size from its map, and ignores the record on any
-        // other kind of member.
-        if matches!(kind, EntryKind::File | EntryKind::HardLink)
-            && !old_sparse
-            && pax_sparse.is_none()
-            && held.real_size
-        {
-            let states_size = |value: &[u8]| pax::decimal(value) == Ok(declared_size);
-            if records
-                .iter()
-                .any(|(keyword, value)| keyword == pax::REAL_SIZE && !states_size(value))
-            {
-                return Err(refuse(ErrorKind::RealSizeRecord));
-            }
-        }
-        // bsdtar reads a `SUN.holesdata` record as the map of a file's holes,
-        // zeros in place of the data stored there, and fails at one it finds
-        // malformed on a member of any type.
-        if held.holes {
-            return Err(refuse(ErrorKind::HolesRecord));
-        }
-        // bsdtar takes a trailing separator to mark a directory whatever the
-        // typeflag, where GNU tar and Python extract a typeflag GNU tar does
-        // not know as a regular file.
-        if !gnu_knows(header.typeflag) && path.bytes(block).last() == Some(&b'/') {
-            return Err(refuse(ErrorKind::UnknownTypeSlash {
-                typeflag: header.typeflag,
-            }));
-        }
-        // A regular member is a directory by its trailing separator, and
-        // bsdtar forgets that after any record it fails to parse: an access
-        // list, a creation time, a symbolic link's type, a character set. So
-        // such a member has only the records every reader reads alike.
-        if matches!(header.typeflag, b'0' | 0 | b'7') && kind == EntryKind::Directory {
-            let other = records.iter().find(|(keyword, _)| {
-                Keyword::of(keyword).is_none()
-                    && *keyword != b"comment"
-                    && *keyword != b"hdrcharset"
-            });
-            if let Some((keyword, _)) = other {
-                return Err(refuse(ErrorKind::DirectoryWithRecord {
-                    keyword: keyword.to_vec(),
-                }));
-            }
-            // Nor does it have a name bsdtar may fail to convert: in the C
-            // locale one that is not ASCII, and in a UTF-8 locale one that is
-            // not UTF-8. It converts none under `BINARY`.
-            let binary = records.get(b"hdrcharset") == Some(b"BINARY");
-            for keyword in [&b"path"[..], b"uname", b"gname"] {
-                let name = records.get(keyword);
-                if !binary && name.is_some_and(|name| !name.is_ascii()) {
-                    return Err(refuse(ErrorKind::DirectoryWithRecord {
-                        keyword: keyword.to_vec(),
-                    }));
-                }
-            }
-        }
-        // bsdtar makes a member that is not a link into a hard link to such a
-        // target, and writes the member's data into it.
-        if stated_target && !matches!(kind, EntryKind::HardLink | EntryKind::Symlink) {
-            return Err(refuse(ErrorKind::TargetWithoutLink { kind }));
-        }
-        // A default list is a directory's. bsdtar takes the mode of any other
-        // member with one from the lists' text, `000`, where GNU tar, Go
-        // and Python read the header's.
-        if kind != EntryKind::Directory && held.default_acl {
-            return Err(refuse(ErrorKind::DefaultAclWithoutDirectory { kind }));
-        }
-        // GNU tar links an empty target as `.`, the others as the empty name.
-        if kind == EntryKind::HardLink && link_target.bytes(block).is_empty() {
-            return Err(refuse(ErrorKind::HardLinkWithoutTarget));
-        }
-        let carries_data = !matches!(header.typeflag, b'1'..=b'6');
-        if declared_size != 0 {
-            // GNU tar reads no data after such a member where its header
-            // declares the size, and reads data where a pax record does.
-            let by_record = applied.size.is_some();
-            if !carries_data
-                && (kind == EntryKind::HardLink || self.level == Level::Strict || by_record)
-            {
-                return Err(refuse(ErrorKind::SizeWithoutData { kind }));
-            }
-            if carries_data && kind == EntryKind::Directory && header.typeflag != b'D' {
-                return Err(refuse(ErrorKind::DirectoryWithData));
-            }
-        }
-
-        // GNU tar keeps setuid, setgid and sticky beside an access list, and
-        // bsdtar drops all three. Compatible reads the header's mode, as GNU
-        // tar extracts it.
-        if self.level == Level::Strict
-            && header.mode & 0o7000 != 0
-            && records.get(b"SCHILY.acl.access").is_some()
-        {
-            return Err(refuse(ErrorKind::SpecialBitsWithAcl));
-        }
-
-        // bsdtar takes a device's numbers from these records, where GNU tar,
-        // Go and Python read the header's.
-        if matches!(kind, EntryKind::CharDevice | EntryKind::BlockDevice)
-            && !records.device_records_agree(header.device.unwrap_or((0, 0)))
-        {
-            return Err(refuse(ErrorKind::DeviceConflict));
-        }
-
-        // GNU tar, extracting as root, sets an owner by the header's names,
-        // and bsdtar and Python by a pax record's over them.
-        if self.level == Level::Strict {
-            for (keyword, stated, own) in [
-                (Keyword::Uname, &applied.uname, header.uname),
-                (Keyword::Gname, &applied.gname, header.gname),
-            ] {
-                if stated.as_ref().is_some_and(|name| !stands_for(own, name)) {
-                    return Err(refuse(ErrorKind::OwnerName { keyword }));
-                }
-            }
-        }
+        let stated = Stated {
+            block,
+            header: &header,
+            kind,
+            path: path.bytes(block),
+            link_target: link_target.bytes(block),
+            records: &records,
+            held,
+            sparse: old_sparse || pax_sparse.is_some(),
+            named_by_header,
+            stated_target,
+            declared_size,
+            sized_by_record: applied.size.is_some(),
+            uname: applied.uname.as_deref(),
+            gname: applied.gname.as_deref(),
+        };
+        stated.check_header_fields().map_err(refuse)?;
+        stated.check_kind_and_records().map_err(refuse)?;
+        stated.check_target_and_default_list().map_err(refuse)?;
+        stated.check_size(self.level).map_err(refuse)?;
+        stated.check_mode_and_device(self.level).map_err(refuse)?;
+        stated.check_owner(self.level).map_err(refuse)?;
 
         // A header with no device fields gives a device 0,0, as every reader
         // reports and extracts it.
@@ -659,7 +500,11 @@ impl Parser {
             gid: applied.gid.unwrap_or(header.gid),
             uname: header.uname(applied.uname),
             gname: header.gname(applied.gname),
-            size: if carries_data { declared_size } else { 0 },
+            size: if has_data(header.typeflag) {
+                declared_size
+            } else {
+                0
+            },
             declared_size,
             mtime: applied
                 .mtime
@@ -708,23 +553,69 @@ impl Parser {
                 let reader = MapReader::default();
                 Ok(self.await_map(entry, MapSource::Data { reader, real_size }))
             }
-            None => Ok(Step::Member(entry)),
+            None => Ok(Ask::Member(entry)),
         }
     }
 
+    /// The rules of a sparse member's header: an old GNU one's, by its
+    /// typeflag, or, where `pax_form`, one with sparse records of its own.
+    /// `sized` says whether a pax record states its size.
+    fn check_sparse(
+        &self,
+        header: &Fields<'_>,
+        pax_form: bool,
+        sized: bool,
+    ) -> Result<(), SparseFlaw> {
+        let old_sparse = header.typeflag == b'S';
+        // `tar` reads a pax sparse member as a regular member of its
+        // stored data, under the header's name.
+        if self.level == Level::Strict && pax_form {
+            return Err(SparseFlaw::PaxForm);
+        }
+        // GNU tar reads a header with star's times as star writes them in
+        // star's format, whatever its trailer, and a pax sparse member under
+        // it otherwise than the others, misframing what follows.
+        if pax_form && (header.star_trailer || header.star_times) {
+            return Err(SparseFlaw::StarTrailer);
+        }
+        if old_sparse && pax_form {
+            return Err(SparseFlaw::Records);
+        }
+        if old_sparse && header.exact != Some(Exact::Gnu) {
+            return Err(SparseFlaw::Magic);
+        }
+        if !old_sparse && header.typeflag != b'0' {
+            return Err(SparseFlaw::NotRegular);
+        }
+        // GNU tar reads a pax sparse member under GNU's magic, or none,
+        // as other data, and reads no member after it.
+        if !old_sparse && header.exact != Some(Exact::Posix) {
+            return Err(SparseFlaw::Magic);
+        }
+        if sized {
+            return Err(SparseFlaw::SizeRecord);
+        }
+        // Python applies no global record to an old GNU sparse member,
+        // where GNU tar applies them all.
+        if old_sparse && self.globals == GlobalHeaders::Apply && self.global_fields.sets_a_field() {
+            return Err(SparseFlaw::Global);
+        }
+        Ok(())
+    }
+
     /// Reads the rest of `entry`'s map from the blocks after its header.
-    fn await_map(&mut self, entry: Entry, source: MapSource) -> Step {
+    fn await_map(&mut self, entry: Entry, source: MapSource) -> Ask {
         self.map = Some(Box::new(PendingMap { entry, source }));
         self.state = State::Map;
-        Step::Block
+        Ask::Block
     }
 
     /// The next block of a sparse member's map, at `at`: an old GNU
     /// extension block, or a block of a format 1.0 map.
-    fn map_block(&mut self, at: u64, bytes: &[u8]) -> Result<Step, Error> {
+    fn map_block(&mut self, at: u64, bytes: &[u8]) -> Result<Ask, Error> {
         self.state = State::Header;
         let Some(pending) = self.map.take() else {
-            return Ok(Step::Block);
+            return Ok(Ask::Block);
         };
         let PendingMap { entry, source } = *pending;
         let header_at = entry.header_offset;
@@ -787,6 +678,215 @@ impl Parser {
     }
 }
 
+/// Whether a member of `typeflag` has data after its header.
+fn has_data(typeflag: u8) -> bool {
+    !matches!(typeflag, b'1'..=b'6')
+}
+
+/// A member as its header and the metadata before it state it, borrowed while
+/// it is held to the rules a member keeps.
+struct Stated<'a> {
+    block: &'a [u8; BLOCK],
+    header: &'a Fields<'a>,
+    kind: EntryKind,
+    path: &'a [u8],
+    link_target: &'a [u8],
+    /// Its own pax records, and which of those it is checked against it has.
+    records: &'a PaxRecords,
+    held: Held,
+    /// Whether it is a sparse member.
+    sparse: bool,
+    /// Whether the header's own name and prefix name it, no pax record or long
+    /// name replacing them.
+    named_by_header: bool,
+    /// Whether its own metadata states a link target, rather than its header.
+    stated_target: bool,
+    declared_size: u64,
+    /// Whether a pax record states the size.
+    sized_by_record: bool,
+    /// The owner's and the group's names, where a pax record states them.
+    uname: Option<&'a [u8]>,
+    gname: Option<&'a [u8]>,
+}
+
+impl Stated<'_> {
+    /// The rules of the header's fields that some readers read and others do
+    /// not.
+    fn check_header_fields(&self) -> Result<(), ErrorKind> {
+        let header = self.header;
+        if header.stray_prefix {
+            return Err(ErrorKind::PrefixArea);
+        }
+        if header.typeflag != b'S'
+            && header.exact == Some(Exact::Gnu)
+            && sparse::stray_fields(self.block, has_data(header.typeflag))
+        {
+            return Err(ErrorKind::SparseFields);
+        }
+        if header.unknown_magic {
+            return Err(ErrorKind::UnknownMagic);
+        }
+        if header.prefix_slash && self.named_by_header {
+            return Err(ErrorKind::PrefixSlash);
+        }
+        // Go reads a header ending in star's trailer as star's, its prefix
+        // the first 131 bytes.
+        if header.star_prefix && self.named_by_header {
+            return Err(ErrorKind::StarPrefix);
+        }
+        Ok(())
+    }
+
+    /// The rules of a member's kind and the records that bear on it.
+    fn check_kind_and_records(&self) -> Result<(), ErrorKind> {
+        // bsdtar takes a `SCHILY.realsize` record as the size of a file or a
+        // hard link, where the others ignore it. Every reader takes a sparse
+        // member's real size from its map, and ignores the record on any
+        // other kind of member.
+        if matches!(self.kind, EntryKind::File | EntryKind::HardLink)
+            && !self.sparse
+            && self.held.real_size
+        {
+            let states_size = |value: &[u8]| pax::decimal(value) == Ok(self.declared_size);
+            if self
+                .records
+                .iter()
+                .any(|(keyword, value)| keyword == pax::REAL_SIZE && !states_size(value))
+            {
+                return Err(ErrorKind::RealSizeRecord);
+            }
+        }
+        // bsdtar reads a `SUN.holesdata` record as the map of a file's holes,
+        // zeros in place of the data stored there, and fails at one it finds
+        // malformed on a member of any type.
+        if self.held.holes {
+            return Err(ErrorKind::HolesRecord);
+        }
+        // bsdtar takes a trailing separator to mark a directory whatever the
+        // typeflag, where GNU tar and Python extract a typeflag GNU tar does
+        // not know as a regular file.
+        if !gnu_knows(self.header.typeflag) && self.path.last() == Some(&b'/') {
+            return Err(ErrorKind::UnknownTypeSlash {
+                typeflag: self.header.typeflag,
+            });
+        }
+        // A regular member is a directory by its trailing separator, and
+        // bsdtar forgets that after any record it fails to parse: an access
+        // list, a creation time, a symbolic link's type, a character set. So
+        // such a member has only the records every reader reads alike.
+        if matches!(self.header.typeflag, b'0' | 0 | b'7') && self.kind == EntryKind::Directory {
+            let other = self.records.iter().find(|(keyword, _)| {
+                Keyword::of(keyword).is_none()
+                    && *keyword != b"comment"
+                    && *keyword != b"hdrcharset"
+            });
+            if let Some((keyword, _)) = other {
+                return Err(ErrorKind::DirectoryWithRecord {
+                    keyword: keyword.to_vec(),
+                });
+            }
+            // Nor does it have a name bsdtar may fail to convert: in the C
+            // locale one that is not ASCII, and in a UTF-8 locale one that is
+            // not UTF-8. It converts none under `BINARY`.
+            let binary = self.records.get(b"hdrcharset") == Some(b"BINARY");
+            for keyword in [&b"path"[..], b"uname", b"gname"] {
+                let name = self.records.get(keyword);
+                if !binary && name.is_some_and(|name| !name.is_ascii()) {
+                    return Err(ErrorKind::DirectoryWithRecord {
+                        keyword: keyword.to_vec(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The rules of a link's target, and of the default list that only a
+    /// directory has.
+    fn check_target_and_default_list(&self) -> Result<(), ErrorKind> {
+        let kind = self.kind;
+        // bsdtar makes a member that is not a link into a hard link to such a
+        // target, and writes the member's data into it.
+        if self.stated_target && !matches!(kind, EntryKind::HardLink | EntryKind::Symlink) {
+            return Err(ErrorKind::TargetWithoutLink { kind });
+        }
+        // A default list is a directory's. bsdtar takes the mode of any other
+        // member with one from the lists' text, `000`, where GNU tar, Go
+        // and Python read the header's.
+        if kind != EntryKind::Directory && self.held.default_acl {
+            return Err(ErrorKind::DefaultAclWithoutDirectory { kind });
+        }
+        // GNU tar links an empty target as `.`, the others as the empty name.
+        if kind == EntryKind::HardLink && self.link_target.is_empty() {
+            return Err(ErrorKind::HardLinkWithoutTarget);
+        }
+        Ok(())
+    }
+
+    /// The rules of a size declared by a member whose type has no data, or
+    /// whose name marks it a directory.
+    fn check_size(&self, level: Level) -> Result<(), ErrorKind> {
+        if self.declared_size == 0 {
+            return Ok(());
+        }
+        let kind = self.kind;
+        let has_data = has_data(self.header.typeflag);
+        // GNU tar reads no data after such a member where its header
+        // declares the size, and reads data where a pax record does.
+        if !has_data
+            && (kind == EntryKind::HardLink || level == Level::Strict || self.sized_by_record)
+        {
+            return Err(ErrorKind::SizeWithoutData { kind });
+        }
+        if has_data && kind == EntryKind::Directory && self.header.typeflag != b'D' {
+            return Err(ErrorKind::DirectoryWithData);
+        }
+        Ok(())
+    }
+
+    /// The rules of a member's mode beside its access list, and of a device's
+    /// numbers beside its records.
+    fn check_mode_and_device(&self, level: Level) -> Result<(), ErrorKind> {
+        // GNU tar keeps setuid, setgid and sticky beside an access list, and
+        // bsdtar drops all three. Compatible reads the header's mode, as GNU
+        // tar extracts it.
+        if level == Level::Strict
+            && self.header.mode & 0o7000 != 0
+            && self.records.get(b"SCHILY.acl.access").is_some()
+        {
+            return Err(ErrorKind::SpecialBitsWithAcl);
+        }
+        // bsdtar takes a device's numbers from these records, where GNU tar,
+        // Go and Python read the header's.
+        if matches!(self.kind, EntryKind::CharDevice | EntryKind::BlockDevice)
+            && !self
+                .records
+                .device_records_agree(self.header.device.unwrap_or((0, 0)))
+        {
+            return Err(ErrorKind::DeviceConflict);
+        }
+        Ok(())
+    }
+
+    /// The rules of an owner's name that the header and a pax record state.
+    fn check_owner(&self, level: Level) -> Result<(), ErrorKind> {
+        if level != Level::Strict {
+            return Ok(());
+        }
+        // GNU tar, extracting as root, sets an owner by the header's names,
+        // and bsdtar and Python by a pax record's over them.
+        for (keyword, stated, own) in [
+            (Keyword::Uname, self.uname, self.header.uname),
+            (Keyword::Gname, self.gname, self.header.gname),
+        ] {
+            if stated.is_some_and(|name| !stands_for(own, name)) {
+                return Err(ErrorKind::OwnerName { keyword });
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A sparse member, its map read. The map is checked against the rules every
 /// reference reader extracts alike. The member is then delivered with the
 /// real size as its size, and its stored data beginning at `data_offset`.
@@ -796,12 +896,12 @@ fn finish(
     real_size: u64,
     stored: u64,
     data_offset: u64,
-) -> Result<Step, SparseFlaw> {
+) -> Result<Ask, SparseFlaw> {
     let map = sparse::checked(regions, real_size, stored)?;
     entry.size = map.real_size;
     entry.data_offset = data_offset;
     entry.sparse = Some(Box::new(map));
-    Ok(Step::Member(entry))
+    Ok(Ask::Member(entry))
 }
 
 /// The name metadata states for a member: a pax record's, or else a GNU long

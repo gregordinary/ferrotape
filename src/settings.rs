@@ -187,3 +187,11 @@ pub enum GlobalHeaders {
     /// too.
     Defer,
 }
+
+/// The most room made at once for data of a declared size, in bytes.
+///
+/// A declared size is the archive's claim until the bytes arrive. A buffer
+/// grows by this much at a time, or begins with it, and goes on with what the
+/// archive holds. Metadata, and members read whole, are a few kilobytes in
+/// practice, so this covers them in one step.
+pub(crate) const RESERVE: usize = 64 * 1024;

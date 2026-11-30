@@ -8,7 +8,7 @@ use core::fmt;
 use crate::entry::{EntryKind, Timestamp};
 use crate::error::Keyword;
 use crate::escaped::Escaped;
-use crate::header::{BLOCK, Draft, Number, SIZE_LIMIT, Text};
+use crate::header::{BLOCK, Draft, Number, SIZE_LIMIT, Text, placed};
 use crate::pax::{
     DEV_MAJOR, DEV_MINOR, HOLES, LIBARCHIVE_XATTR, REAL_SIZE, XATTR, push_decimal, push_record,
     xattr_name_reads_alike,
@@ -260,8 +260,8 @@ impl Header {
                 placeholder(&self.path, directory)
             }
         };
-        draft.text(Text::Name, &name);
-        draft.text(Text::Prefix, prefix);
+        placed(draft.text(Text::Name, &name));
+        placed(draft.text(Text::Prefix, prefix));
 
         if matches!(self.kind, EntryKind::Symlink | EntryKind::HardLink)
             && !draft.text(Text::Linkname, &self.link_target)
@@ -275,10 +275,10 @@ impl Header {
             extended.push_number(b"size", self.size)?;
             // The size frames the archive, so the block holds it exactly, in
             // GNU's base-256, which every reader reads beside the record.
-            draft.base256(Number::Size, i128::from(self.size));
+            placed(draft.base256(Number::Size, i128::from(self.size)));
         }
 
-        draft.octal(Number::Mode, u64::from(self.mode));
+        placed(draft.octal(Number::Mode, u64::from(self.mode)));
         for (field, keyword, id) in [
             (Number::Uid, &b"uid"[..], self.uid),
             (Number::Gid, b"gid", self.gid),
@@ -288,7 +288,7 @@ impl Header {
                 // An id the field cannot hold, clamped: a reader without the
                 // record takes the member for an unprivileged owner's rather
                 // than root's.
-                draft.octal(field, field.octal_max());
+                placed(draft.octal(field, field.octal_max()));
             }
         }
         for (field, keyword, owner) in [
@@ -308,7 +308,7 @@ impl Header {
         if self.mtime.nanos() != 0 || i64::try_from(block_mtime) != Ok(self.mtime.secs()) {
             extended.push_time(b"mtime", self.mtime)?;
         }
-        draft.octal(Number::Mtime, block_mtime);
+        placed(draft.octal(Number::Mtime, block_mtime));
         if let Some(atime) = self.atime {
             extended.push_time(b"atime", atime)?;
         }
@@ -323,7 +323,7 @@ impl Header {
             for (field, number) in [(Number::DevMajor, major), (Number::DevMinor, minor)] {
                 let number = u64::from(number);
                 if !draft.octal(field, number) {
-                    draft.octal_filling(field, number);
+                    placed(draft.octal_filling(field, number));
                 }
             }
         }
@@ -352,11 +352,11 @@ impl Header {
             }
             let mut pax_block = Draft::new(b'x');
             let (prefix, name) = pax_header_name(&self.path, directory);
-            pax_block.text(Text::Name, &name);
-            pax_block.text(Text::Prefix, prefix);
-            pax_block.octal(Number::Mode, 0o644);
-            pax_block.octal(Number::Size, size);
-            pax_block.octal(Number::Mtime, block_mtime);
+            placed(pax_block.text(Text::Name, &name));
+            placed(pax_block.text(Text::Prefix, prefix));
+            placed(pax_block.octal(Number::Mode, 0o644));
+            placed(pax_block.octal(Number::Size, size));
+            placed(pax_block.octal(Number::Mtime, block_mtime));
             out.extend_from_slice(&pax_block.seal());
             out.extend_from_slice(&records);
             out.resize(out.len().next_multiple_of(BLOCK), 0);
