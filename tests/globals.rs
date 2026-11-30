@@ -540,20 +540,24 @@ fn a_v7_global_header_is_a_global_header() {
     // Every reader reads a `g` without magic as it reads one with it.
     let mut header = Header::new("g", b'g', 0);
     header.magic = support::Magic::V7;
-    for (records, refused) in [
-        (pax_record(b"comment", b"c"), false),
-        (pax_record(b"path", b"evilname"), true),
-    ] {
-        let archive = Tar::new()
-            .entry(header.clone(), &records)
+    let archive = |records: &[u8]| {
+        Tar::new()
+            .entry(header.clone(), records)
             .file("victim", b"")
-            .finish();
-        let result = paths(&archive);
-        assert_eq!(result.is_err(), refused);
-        if !refused {
-            assert_eq!(result.unwrap(), [b"victim"]);
-        }
-    }
+            .finish()
+    };
+    let read = paths(&archive(&pax_record(b"comment", b"c"))).unwrap();
+    assert_eq!(read, [b"victim"]);
+    let err = paths(&archive(&pax_record(b"path", b"evilname"))).unwrap_err();
+    assert_eq!(
+        (err.kind(), err.offset()),
+        (
+            &ErrorKind::GlobalRecord {
+                keyword: b"path".to_vec()
+            },
+            0
+        ),
+    );
 }
 
 #[test]

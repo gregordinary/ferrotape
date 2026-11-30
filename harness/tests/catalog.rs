@@ -11,7 +11,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use ferrotape_harness::case::{Case, Reader};
-use ferrotape_harness::{case_files, catalog_dir, compare};
+use ferrotape_harness::{CASES, case_files, catalog_dir, compare};
 
 fn catalog() -> Vec<(PathBuf, String, Case)> {
     case_files(&catalog_dir())
@@ -48,7 +48,7 @@ fn every_case_is_well_formed() {
             );
         }
     }
-    assert!(catalog.len() >= 98, "{} cases", catalog.len());
+    assert_eq!(catalog.len(), CASES);
 }
 
 #[test]
@@ -68,6 +68,7 @@ fn ferrotape_reads_every_case_as_stated() {
         "{} cases in six settings; ferrotape's members compared with {compared} readings",
         catalog.len()
     );
+    assert_eq!(catalog.len(), CASES);
     assert!(
         failures.is_empty(),
         "{} failures over {} cases:\n{}",

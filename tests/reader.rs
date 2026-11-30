@@ -447,14 +447,21 @@ fn a_metadata_member_is_held_to_the_metadata_limit() {
     );
 
     limits.metadata = 10;
-    for (records, refused) in [
-        (pax_record(b"comment", b"x"), true),
-        (b"10 path=x\n".to_vec(), false),
-    ] {
-        let archive = Tar::new().pax(b'x', &records).file("plain", b"").finish();
-        let result = Reader::new(&archive[..]).with_limits(limits).next_entry();
-        assert_eq!(result.is_err(), refused, "{} bytes", records.len());
-    }
+    let read = |records: &[u8]| {
+        let archive = Tar::new().pax(b'x', records).file("plain", b"").finish();
+        Reader::new(&archive[..]).with_limits(limits).next_entry()
+    };
+    let comment = pax_record(b"comment", b"x");
+    let err = read(&comment).unwrap_err();
+    assert_eq!(
+        err.kind(),
+        &ErrorKind::MetadataLimit {
+            size: comment.len() as u64,
+            limit: 10,
+        },
+    );
+    let entry = read(b"10 path=x\n").unwrap().unwrap();
+    assert_eq!(entry.path(), b"x");
 }
 
 /// A source that fails every read with the error `make` returns.

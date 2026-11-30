@@ -14,7 +14,7 @@ use std::io::Read;
 
 use ferrotape::{Chunk, Decoder, Entry, Error, ErrorKind, GlobalHeaders, Level, Reader, Step};
 use ferrotape_harness::case::Case;
-use ferrotape_harness::{case_files, catalog_dir};
+use ferrotape_harness::{CASES, case_files, catalog_dir};
 
 /// The most `finish` reads after the archive: more than any case holds.
 const TRAILING: u64 = 1 << 32;
@@ -344,6 +344,7 @@ fn a_decoder_reads_every_case_as_the_reader_does_however_its_reads_are_split() {
             }
         }
     }
-    assert!(compared >= 242 * 6 * 3 * 7, "{compared} readings compared");
+    let settings = LEVELS.len() * MODES.len();
+    assert_eq!(compared, CASES * settings * VIEWS.len() * SPLITS.len());
     assert!(sparse >= 100, "{sparse} sparse members compared");
 }
