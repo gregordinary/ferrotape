@@ -12,7 +12,10 @@ is recorded, with what it changes, even when no signature of the public API
 does. The minimum supported Rust version is raised only in a new minor
 version, with an entry here.
 
-## [Unreleased]
+## [0.1.1] - 2026-12-02
+
+Measured against GNU tar 1.35 and Python 3.12.3 as Ubuntu 24.04 packages them,
+bsdtar 3.8.11 and Go 1.27.0.
 
 ### Added
 
@@ -77,6 +80,9 @@ version, with an entry here.
   both.
 - `ErrorKind` and `HeaderError` debug their byte strings as escaped text, such
   as `RepeatedKeyword { keyword: "k" }`, rather than as lists of numbers.
+- `Writer<W>`, `Writer::get_ref` and `Writer`'s `Debug` no longer require
+  `W: Write`. `new`, `append`, `finish` and `into_inner` still do, so code
+  generic over a writer states the bound only where it calls them.
 - The crate is listed under `no-std` on crates.io.
 
 ### Fixed
@@ -89,6 +95,26 @@ version, with an entry here.
   whole. GNU tar and bsdtar place an empty region only at the file's end, so
   it takes an archive made to have the shape. `data` and `read_entry` are not
   affected.
+
+### Agreement with the reference readers
+
+- The case catalog's 352 archives. In each of the six settings, ferrotape
+  gives every case its stated verdict. Wherever it reads one, it reads the
+  members the readers that setting stands in for read. Each member's link
+  target, size, data, device, mode, owner and times are compared, wherever a
+  reader reports them.
+- 10,000 archives made by changing the catalog's one to three ways (9,293
+  distinct, 2,090 of them read by ferrotape in some setting). None is read
+  otherwise than by the readers its setting stands in for.
+- 4,362 tar streams in 3,996 published archives (Alpine, Debian and Gentoo
+  packages and root filesystems, crates, npm packages, Python sdists,
+  Homebrew bottles, container image layers, and release tarballs), 764,771
+  members: every stream read at both levels and in every global-header mode,
+  none refused.
+- 618 members written by `Writer`, at each field's limits and generated: GNU
+  tar, Python and Go read every field as written. bsdtar lists every field as
+  written but one: a member with an access control list, whose mode it takes
+  from the list.
 
 ## [0.1.0] - 2026-11-25
 
@@ -303,4 +329,5 @@ Each refusal has an `ErrorKind`. A stream that is no archive at all is
   written but one: a member with an access control list, whose mode it takes
   from the list.
 
+[0.1.1]: https://github.com/gregordinary/ferrotape/releases/tag/v0.1.1
 [0.1.0]: https://github.com/gregordinary/ferrotape/releases/tag/v0.1.0
